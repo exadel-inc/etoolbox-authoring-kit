@@ -26,6 +26,7 @@ import org.apache.sling.testing.mock.sling.servlet.MockSlingHttpServletRequest;
 import org.junit.Assert;
 import org.junit.Rule;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 import org.mockito.Mockito;
 import org.osgi.framework.Bundle;
 import org.osgi.framework.BundleContext;
@@ -37,6 +38,7 @@ import static org.junit.Assert.assertThrows;
 
 import com.exadel.aem.toolkit.core.AemContextFactory;
 
+@RunWith(MockitoJUnitRunner.class)
 public class ResolverUtilTest {
 
     private static final String FACTORY_ERROR = "Could not obtain ResourceResolverFactory";
