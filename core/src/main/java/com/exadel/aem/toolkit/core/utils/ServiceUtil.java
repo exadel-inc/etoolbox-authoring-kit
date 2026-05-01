@@ -236,7 +236,6 @@ public class ServiceUtil {
         U defaultValue) {
 
         U result = defaultValue;
-        ServiceReference<T> reference = null;
         try {
             ServiceReference<T> reference = context.getServiceReference(serviceClass);
             T service = reference != null ? context.getService(reference) : null;
