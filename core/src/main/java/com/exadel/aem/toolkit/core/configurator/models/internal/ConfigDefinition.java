@@ -380,11 +380,15 @@ public class ConfigDefinition {
         result.factoryPid = factoryPid;
         result.isFactory = isFactory;
         result.ocd = ocd;
-        if (ocd == null)  {
+        AttributeDefinition[] attributeDefinitions = ocd != null
+            ? ocd.getAttributeDefinitions(ObjectClassDefinition.ALL)
+            : null;
+        if (attributeDefinitions == null)  {
+            LOG.debug("No attribute definitions found for {}", pid);
             return result;
         }
         result.attributes = new ArrayList<>();
-        for (AttributeDefinition definition : ocd.getAttributeDefinitions(ObjectClassDefinition.ALL)) {
+        for (AttributeDefinition definition : attributeDefinitions) {
             result.attributes.add(new ConfigAttribute(definition, null));
         }
         return result;
