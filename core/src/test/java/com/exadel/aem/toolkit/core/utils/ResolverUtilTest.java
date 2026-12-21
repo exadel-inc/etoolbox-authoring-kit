@@ -14,7 +14,6 @@
 package com.exadel.aem.toolkit.core.utils;
 
 import java.util.Collections;
-import java.util.HashMap;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.sling.api.SlingHttpServletRequest;
@@ -132,7 +131,6 @@ public class ResolverUtilTest {
     @SuppressWarnings({"resource", "unchecked"})
     public void shouldGetUserFromForeignBundle() throws LoginException {
         ResourceResolver mockResolver = Mockito.mock(ResourceResolver.class);
-        Mockito.when(mockResolver.getPropertyMap()).thenReturn(new HashMap<>());
         ResourceResolverFactory mockResolverFactory = Mockito.mock(ResourceResolverFactory.class);
         Mockito.when(mockResolverFactory.getServiceResourceResolver(Mockito.any())).thenReturn(mockResolver);
 
@@ -159,7 +157,10 @@ public class ResolverUtilTest {
             "user@foreign.bundle",
             mockBundleContext)) {
             assertNotNull(resolver);
+            Mockito.verify(mockBundleContext, Mockito.never()).ungetService(mockServiceReference);
         }
+        Mockito.verify(mockResolver, Mockito.times(1)).close();
+        Mockito.verify(mockBundleContext, Mockito.times(1)).ungetService(mockServiceReference);
 
         // Verify that LoginException is thrown when the user is associated with a non-existent bundle
         assertThrows(

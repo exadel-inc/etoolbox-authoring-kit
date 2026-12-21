@@ -13,9 +13,9 @@
  */
 package com.exadel.aem.toolkit.core.utils;
 
-import java.io.Closeable;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.annotation.Nonnull;
 
@@ -26,6 +26,7 @@ import org.apache.sling.api.resource.ResourceResolver;
 import org.apache.sling.api.resource.ResourceResolverFactory;
 import org.apache.sling.api.scripting.SlingBindings;
 import org.apache.sling.api.scripting.SlingScriptHelper;
+import org.apache.sling.api.wrappers.ResourceResolverWrapper;
 import org.osgi.framework.Bundle;
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.FrameworkUtil;
@@ -123,11 +124,9 @@ public class ResolverUtil {
                     ResourceResolver resolver = f.getServiceResourceResolver(
                         Collections.singletonMap(ResourceResolverFactory.SUBSERVICE, localizedUserId)
                     );
-                    // By adding the callback to the resolver's property map, we ensure that the obtained service
-                    // will be unget no sooner than the resolver is closed
-                    // See https://sling.apache.org/apidocs/sling12/org/apache/sling/api/resource/ResourceResolver.html#getPropertyMap
-                    resolver.getPropertyMap().put("unget", (Closeable) callback::run);
-                    return resolver;
+                    // By wrapping the resolver, we ensure that the obtained service reference will be released
+                    // no sooner than the resolver is closed
+                    return new ServiceReleasingResourceResolver(resolver, callback);
                 } catch (LoginException e) {
                     nestedException.set(e);
                     callback.run();
@@ -164,5 +163,39 @@ public class ResolverUtil {
         return factory.getServiceResourceResolver(
             Collections.singletonMap(ResourceResolverFactory.SUBSERVICE, SERVICE_USER_ID)
         );
+    }
+
+    /**
+     * Extends {@link ResourceResolverWrapper} to execute a cleanup routine when the wrapped resolver is closed
+     */
+    private static class ServiceReleasingResourceResolver extends ResourceResolverWrapper {
+
+        private final Runnable onClose;
+        private final AtomicBoolean closed = new AtomicBoolean();
+
+        /**
+         * Creates a new instance wrapping the given resolver
+         * @param resolver The {@code ResourceResolver} instance to wrap
+         * @param onClose  The routine to execute when the resolver is closed
+         */
+        ServiceReleasingResourceResolver(ResourceResolver resolver, Runnable onClose) {
+            super(resolver);
+            this.onClose = onClose;
+        }
+
+        /**
+         * {@inheritDoc}
+         */
+        @Override
+        public void close() {
+            if (!closed.compareAndSet(false, true)) {
+                return;
+            }
+            try {
+                super.close();
+            } finally {
+                onClose.run();
+            }
+        }
     }
 }
