@@ -24,6 +24,7 @@ import org.osgi.framework.ServiceReference;
 import io.wcm.testing.mock.aem.junit.AemContext;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import com.exadel.aem.toolkit.core.AemContextFactory;
@@ -224,6 +225,53 @@ public class ServiceUtilTest {
             (s, release) -> { throw new RuntimeException(TEST_EXCEPTION_MESSAGE); },
             DEFAULT_VALUE);
         assertEquals(DEFAULT_VALUE, result);
+        Mockito.verify(biFunctionCtx.bundleContext).ungetService(biFunctionCtx.serviceRef);
+    }
+
+    @Test
+    public void shouldReleaseServiceOnce() {
+        MockContext biConsumerCtx = newMockContextReturningService();
+        ServiceUtil.withService(
+            StubService.class,
+            biConsumerCtx.bundleContext,
+            (s, release) -> {
+                release.run();
+                release.run();
+            });
+        Mockito.verify(biConsumerCtx.bundleContext).ungetService(biConsumerCtx.serviceRef);
+
+        MockContext biFunctionCtx = newMockContextReturningService();
+        ServiceUtil.withService(
+            StubService.class,
+            biFunctionCtx.bundleContext,
+            (s, release) -> {
+                release.run();
+                release.run();
+                return s.getValue();
+            },
+            DEFAULT_VALUE);
+        Mockito.verify(biFunctionCtx.bundleContext).ungetService(biFunctionCtx.serviceRef);
+    }
+
+    @Test
+    public void shouldReleaseServiceOnError() {
+        MockContext biConsumerCtx = newMockContextReturningService();
+        assertThrows(
+            LinkageError.class,
+            () -> ServiceUtil.withService(
+                StubService.class,
+                biConsumerCtx.bundleContext,
+                (s, release) -> { throw new LinkageError(TEST_EXCEPTION_MESSAGE); }));
+        Mockito.verify(biConsumerCtx.bundleContext).ungetService(biConsumerCtx.serviceRef);
+
+        MockContext biFunctionCtx = newMockContextReturningService();
+        assertThrows(
+            LinkageError.class,
+            () -> ServiceUtil.withService(
+                StubService.class,
+                biFunctionCtx.bundleContext,
+                (s, release) -> { throw new LinkageError(TEST_EXCEPTION_MESSAGE); },
+                DEFAULT_VALUE));
         Mockito.verify(biFunctionCtx.bundleContext).ungetService(biFunctionCtx.serviceRef);
     }
 

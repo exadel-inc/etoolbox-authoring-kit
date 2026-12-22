@@ -147,7 +147,8 @@ public class ResolverUtilTest {
 
         Bundle foreignBundle = Mockito.mock(Bundle.class);
         Mockito.when(foreignBundle.getSymbolicName()).thenReturn("foreign.bundle");
-        Mockito.when(foreignBundle.getBundleContext()).thenReturn(mockBundleContext);
+        // The bundle stops right after its context is read
+        Mockito.when(foreignBundle.getBundleContext()).thenReturn(mockBundleContext, (BundleContext) null);
 
         Mockito.when(mockBundleContext.getBundles()).thenReturn(new Bundle[] {context.bundleContext().getBundle(), foreignBundle});
 
@@ -168,6 +169,7 @@ public class ResolverUtilTest {
             () -> ResolverUtil.newResolver(mockResolverFactory, "user@other.bundle", mockBundleContext));
 
         // Verify that LoginException is thrown when the user is not associated with any bundle
+        Mockito.when(foreignBundle.getBundleContext()).thenReturn(mockBundleContext);
         Mockito.when(mockResolverFactory.getServiceResourceResolver(Mockito.any())).thenThrow(new LoginException(LOGIN_ERROR));
         assertThrows(
             LoginException.class,
