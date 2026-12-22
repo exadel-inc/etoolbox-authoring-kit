@@ -18,6 +18,7 @@ import java.util.Collections;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.sling.api.SlingHttpServletRequest;
@@ -42,7 +43,7 @@ public class ResolverUtil {
     public static final String SERVICE_USER_ID = "eak-service";
 
     /**
-     * Default (instantiation-restricting) constructor
+     * Default (instantiation-blocking) constructor
      */
     private ResolverUtil() {
     }
@@ -61,17 +62,19 @@ public class ResolverUtil {
     }
 
     /**
-     * Creates a new {@link ResourceResolver} instance for the given user identifier using the provided resource
-     * resolver factory
-     * @param factory The {@code ResourceResolverFactory} instance
-     * @param user    The user identifier string
-     * @return New instance of {@code ResourceResolver}
-     * @throws LoginException If the resolver cannot be created
+     * Creates a new {@link ResourceResolver} instance for the given service user
+     * <p>A blank {@code user} selects the default service user, and a value without {@code @} is a subservice name; both
+     * use the provided resource resolver factory. A value in the {@code subService@bundleSymbolicName} format selects a
+     * subservice of the named bundle and uses the resource resolver factory of that bundle instead
+     * @param factory A non-null {@link ResourceResolverFactory} instance. It is ignored if {@code user} contains {@code @}
+     * @param user    A nullable string that identifies the service user
+     * @return A non-null {@code ResourceResolver} instance
+     * @throws LoginException If the resolver cannot be created, for example, if the named bundle is missing or not active
      */
     @Nonnull
     public static ResourceResolver newResolver(
         @Nonnull ResourceResolverFactory factory,
-        String user) throws LoginException {
+        @Nullable String user) throws LoginException {
 
         Bundle bundle = FrameworkUtil.getBundle(ResolverUtil.class);
         BundleContext context = bundle != null ? bundle.getBundleContext() : null;
@@ -111,14 +114,16 @@ public class ResolverUtil {
             .orElse(null);
         if (targetBundle == null) {
             throw new LoginException("Could not locate required bundle: " + bundleId);
-        } else if (targetBundle.getBundleContext() == null) {
+        }
+        BundleContext targetContext = targetBundle.getBundleContext();
+        if (targetContext == null) {
             throw new LoginException("Bundle " + bundleId + " is not active");
         }
 
         AtomicReference<LoginException> nestedException = new AtomicReference<>();
         ResourceResolver resolverByTargetBundle = ServiceUtil.withService(
             ResourceResolverFactory.class,
-            targetBundle.getBundleContext(),
+            targetContext,
             (f, callback) -> {
                 try {
                     ResourceResolver resolver = f.getServiceResourceResolver(
@@ -143,7 +148,7 @@ public class ResolverUtil {
     }
 
     /**
-     * Creates a new {@link ResourceResolver} instance for the given username using the resource resolver factory
+     * Creates a new {@link ResourceResolver} instance for the default service user using the resource resolver factory
      * obtained from the provided request's Sling bindings
      * @param request A {@link SlingHttpServletRequest} instance
      * @return New instance of {@code ResourceResolver}

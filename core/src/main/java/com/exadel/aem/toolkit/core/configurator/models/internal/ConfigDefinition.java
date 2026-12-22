@@ -294,7 +294,7 @@ public class ConfigDefinition {
      */
     private static ConfigDefinition from(String pid, BundleContext context) {
         if (context == null) {
-            LOG.error("Cannot retrieve configuration for {}: no bundle context available", pid);
+            LOG.error("Cannot retrieve configuration for {}: No bundle context available", pid);
             return new ConfigDefinition();
         }
         Configuration configuration = ServiceUtil.withService(
