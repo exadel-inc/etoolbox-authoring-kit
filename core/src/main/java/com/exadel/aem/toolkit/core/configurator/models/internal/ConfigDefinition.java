@@ -54,8 +54,6 @@ public class ConfigDefinition {
 
     private static final Logger LOG = LoggerFactory.getLogger(ConfigDefinition.class);
 
-    private static final ConfigDefinition EMPTY = new ConfigDefinition();
-
     private static final String KEY = "config";
 
     private String pid;
@@ -247,7 +245,7 @@ public class ConfigDefinition {
      */
     public static ConfigDefinition from(HttpServletRequest request) {
         if (request == null) {
-            return EMPTY;
+            return new ConfigDefinition();
         }
 
         ExpressionCustomizer customizer = ExpressionCustomizer.from(request);
@@ -259,8 +257,9 @@ public class ConfigDefinition {
         String pid = RequestUtil.getConfigPid(request);
         if (StringUtils.isEmpty(pid)) {
             LOG.debug("No config PID specified in the request");
-            customizer.setVariable(KEY, EMPTY);
-            return EMPTY;
+            ConfigDefinition empty = new ConfigDefinition();
+            customizer.setVariable(KEY, empty);
+            return empty;
         }
 
         BundleContext context = (BundleContext) request.getAttribute(BundleContext.class.getName());
@@ -296,7 +295,7 @@ public class ConfigDefinition {
     private static ConfigDefinition from(String pid, BundleContext context) {
         if (context == null) {
             LOG.error("Cannot retrieve configuration for {}: no bundle context available", pid);
-            return EMPTY;
+            return new ConfigDefinition();
         }
         Configuration configuration = ServiceUtil.withService(
             ConfigurationAdmin.class,
@@ -304,7 +303,7 @@ public class ConfigDefinition {
             ca -> getConfigurationObject(ca, pid),
             null);
         if (configuration == null) {
-            return EMPTY;
+            return new ConfigDefinition();
         }
 
         boolean isFactoryInstance = StringUtils.isNotEmpty(configuration.getFactoryPid())
@@ -333,9 +332,9 @@ public class ConfigDefinition {
                     result.factoryPid = configuration.getFactoryPid();
                     return result;
                 }
-                return EMPTY;
+                return new ConfigDefinition();
             },
-            EMPTY);
+            new ConfigDefinition());
     }
 
     /**
