@@ -130,18 +130,16 @@ public class ServiceUtil {
                 LOG.debug(ERROR_RETRIEVAL, serviceClass.getName());
                 return;
             }
-            AtomicBoolean alreadyReleased = new AtomicBoolean(false);
+            Runnable release = newReleaseCallback(context, reference);
+            boolean completed = false;
             try {
-                consumer.accept(
-                    service,
-                    () -> {
-                        alreadyReleased.set(true);
-                        ungetService(context, reference);
-                    });
+                consumer.accept(service, release);
+                completed = true;
             } catch (RuntimeException e) {
                 LOG.error(ERROR_RUNNING, serviceClass.getName(), e);
-                if (!alreadyReleased.get()) {
-                    ungetService(context, reference);
+            } finally {
+                if (!completed) {
+                    release.run();
                 }
             }
         } catch (IllegalArgumentException | IllegalStateException e) {
@@ -247,20 +245,18 @@ public class ServiceUtil {
                 LOG.debug(ERROR_RETRIEVAL, serviceClass.getName());
                 return defaultValue;
             }
-            AtomicBoolean alreadyReleased = new AtomicBoolean(false);
+            Runnable release = newReleaseCallback(context, reference);
+            boolean completed = false;
             try {
-                result = processor.apply(
-                    service,
-                    () -> {
-                        alreadyReleased.set(true);
-                        ungetService(context, reference);
-                    });
+                result = processor.apply(service, release);
+                completed = true;
             } catch (RuntimeException e) {
                 LOG.error(ERROR_RUNNING, serviceClass.getName(), e);
-                if (!alreadyReleased.get()) {
-                    ungetService(context, reference);
-                }
                 return defaultValue;
+            } finally {
+                if (!completed) {
+                    release.run();
+                }
             }
         } catch (IllegalArgumentException | IllegalStateException e) {
             LOG.error(ERROR_HANDLING, serviceClass.getName(), e);
@@ -271,6 +267,21 @@ public class ServiceUtil {
     /* ---------------
        Utility methods
        --------------- */
+
+    /**
+     * Creates a callback that ungets the provided service reference only on its first run
+     * @param context   A non-null {@link BundleContext} instance to be used for service ungetting
+     * @param reference A non-null {@link ServiceReference} to be ungotten
+     * @return A non-null {@code Runnable} object
+     */
+    private static Runnable newReleaseCallback(BundleContext context, ServiceReference<?> reference) {
+        AtomicBoolean released = new AtomicBoolean();
+        return () -> {
+            if (released.compareAndSet(false, true)) {
+                ungetService(context, reference);
+            }
+        };
+    }
 
     /**
      * Safely ungets the provided service reference from the context, suppressing any exceptions that might occur
