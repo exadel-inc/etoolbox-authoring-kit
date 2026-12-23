@@ -22,6 +22,8 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import javax.annotation.Nonnull;
+
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
@@ -30,7 +32,6 @@ import org.apache.sling.api.SlingHttpServletRequest;
 import org.apache.sling.api.resource.Resource;
 import org.apache.sling.api.resource.ResourceResolver;
 import org.apache.sling.api.wrappers.ValueMapDecorator;
-import org.jetbrains.annotations.NotNull;
 import com.day.cq.commons.jcr.JcrConstants;
 import com.adobe.granite.ui.components.ds.ValueMapResource;
 
@@ -56,7 +57,7 @@ public class ResourceFactory {
      * @param resolver The {@code ResourceResolver} to be used for resource creation
      * @return A {@link Builder} instance for fluent resource creation
      */
-    public static Builder<?> newResource(@NotNull ResourceResolver resolver) {
+    public static Builder<?> newResource(@Nonnull ResourceResolver resolver) {
         return new Builder<>(resolver, Builder.class);
     }
 
@@ -65,7 +66,7 @@ public class ResourceFactory {
      * @param request The {@code SlingHttpServletRequest} that serves as the context for field creation
      * @return A {@link FieldBuilder} instance for fluent field creation
      */
-    public static FieldBuilder newGraniteField(@NotNull SlingHttpServletRequest request) {
+    public static FieldBuilder newGraniteField(@Nonnull SlingHttpServletRequest request) {
         return new FieldBuilder(request.getResourceResolver())
             .path(request.getResource().getPath(), CoreConstants.NN_FIELD + getAndIncrementFieldCount(request));
     }
