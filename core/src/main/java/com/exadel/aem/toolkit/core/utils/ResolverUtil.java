@@ -84,16 +84,17 @@ public class ResolverUtil {
     /**
      * Creates a new {@link ResourceResolver} instance for the given user identifier using the provided resource
      * resolver factory and bundle context
-     * @param factory The {@code ResourceResolverFactory} instance
-     * @param user    The user identifier string
-     * @param context The {@code BundleContext} instance to use for locating the target bundle
-     * @return New instance of {@code ResourceResolver}
+     * @param factory A non-null {@link ResourceResolverFactory} instance
+     * @param user    A nullable string that identifies the service user
+     * @param context A nullable {@link BundleContext} instance used to locate the target bundle
+     * @return A non-null {@code ResourceResolver} instance
      * @throws LoginException If the resolver cannot be created
      */
+    @Nonnull
     static ResourceResolver newResolver(
         @Nonnull ResourceResolverFactory factory,
-        String user,
-        BundleContext context) throws LoginException {
+        @Nullable String user,
+        @Nullable BundleContext context) throws LoginException {
         if (StringUtils.isBlank(user)) {
             return newResolver(factory);   // Use the default eak-service resolver
         }
