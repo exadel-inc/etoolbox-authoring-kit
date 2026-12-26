@@ -13,6 +13,7 @@
  */
 package com.exadel.aem.toolkit.core.configurator.services;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Dictionary;
 import java.util.Enumeration;
@@ -151,12 +152,14 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
 
     /**
      * Called from {@link ConfigChangeListener#activate(BundleContext, ConfigChangeListenerConfiguration)} to clean up
-     * specified configurations and their backups, if any
+     * specified configurations and their backups, if any, and reset the corresponding OSGi configurations to their
+     * backed-up state
      * @param resolver Resource resolver to use
      * @param pids     Array of configuration PIDs to clean up
      * @throws PersistenceException If an error occurs during resource deletion
      */
     private void activateWithCleanUp(ResourceResolver resolver, String[] pids) throws PersistenceException {
+        List<String> cleanedPids = new ArrayList<>();
         for (String pid : pids) {
             if (StringUtils.isBlank(pid)) {
                 LOG.debug("Skipping blank configuration PID");
@@ -167,12 +170,16 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
             Resource configResource = resolver.getResource(configPath);
             if (configResource != null) {
                 resolver.delete(configResource);
+                cleanedPids.add(pid);
             } else {
                 LOG.warn("User-defined configuration {} not found", pid);
             }
         }
         if (resolver.hasChanges()) {
             resolver.commit();
+        }
+        for (String pid : cleanedPids) {
+            resetConfiguration(pid);
         }
     }
 
