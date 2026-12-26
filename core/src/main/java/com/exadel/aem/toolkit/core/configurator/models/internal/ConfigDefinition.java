@@ -273,7 +273,7 @@ public class ConfigDefinition {
             .map(resolver -> resolver.getResource(existingConfigPath))
             .orElse(null);
 
-        result.canCleanup = !PermissionUtil.hasOverridingPermissions(request);
+        result.canCleanup = PermissionUtil.hasRemovePermission(request);
         result.replicable = PermissionUtil.hasReplicatePermission(request);
         result.modified = existingConfig != null
             && existingConfig.getChild(ConfiguratorConstants.NN_DATA) != null;
