@@ -104,39 +104,29 @@ public class PermissionUtilTest {
     }
 
     @Test
-    public void shouldCheckOverridingPermissions() throws Exception {
-        String configId = CONFIG;
-        context.requestPathInfo().setSuffix(configId);
+    public void shouldCheckRemovePermission() throws Exception {
+        String configPath = ConfiguratorConstants.ROOT_PATH + CoreConstants.SEPARATOR_SLASH + CONFIG;
+        Session session = Mockito.mock(Session.class);
+        ResourceResolver resolver = Mockito.mock(ResourceResolver.class);
+        Mockito.when(resolver.adaptTo(Mockito.eq(Session.class))).thenReturn(session);
+        MockSlingHttpServletRequest request = createRequest(resolver);
 
-        Privilege read = Mockito.mock(Privilege.class);
-        Privilege write = Mockito.mock(Privilege.class);
-        Privilege[] rootPrivileges = new Privilege[]{read};
-        Privilege[] configPrivileges = new Privilege[]{read, write};
+        Mockito.when(session.hasPermission(Mockito.eq(configPath), Mockito.eq(Session.ACTION_REMOVE))).thenReturn(true);
+        assertTrue(PermissionUtil.hasRemovePermission(request));
 
-        AccessControlManager acm = Mockito.mock(AccessControlManager.class);
-        Mockito.when(acm.getPrivileges(Mockito.eq(ConfiguratorConstants.ROOT_PATH))).thenReturn(rootPrivileges);
-        Mockito
-            .when(acm.getPrivileges(Mockito.eq(ConfiguratorConstants.ROOT_PATH + CoreConstants.SEPARATOR_SLASH + configId)))
-            .thenReturn(configPrivileges);
+        Mockito.when(session.hasPermission(Mockito.eq(configPath), Mockito.eq(Session.ACTION_REMOVE))).thenReturn(false);
+        assertFalse(PermissionUtil.hasRemovePermission(request));
 
-        try (ResourceResolver resolver = createResourceResolver(false, true)) {
-            MockSlingHttpServletRequest request = createRequest(resolver);
-            Session session = resolver.adaptTo(Session.class);
-            assertNotNull(session);
-            Mockito.when(session.getAccessControlManager()).thenReturn(acm);
+        Mockito.when(session.hasPermission(Mockito.eq(configPath), Mockito.eq(Session.ACTION_REMOVE)))
+            .thenThrow(PATH_NOT_FOUND_EXCEPTION);
+        assertFalse(PermissionUtil.hasRemovePermission(request));
 
-            assertTrue(PermissionUtil.hasOverridingPermissions(request));
+        Mockito.when(session.hasPermission(Mockito.eq(configPath), Mockito.eq(Session.ACTION_REMOVE)))
+            .thenThrow(REPOSITORY_EXCEPTION);
+        assertFalse(PermissionUtil.hasRemovePermission(request));
 
-            rootPrivileges = new Privilege[]{read, write};
-            Mockito.when(acm.getPrivileges(Mockito.eq(ConfiguratorConstants.ROOT_PATH))).thenReturn(rootPrivileges);
-            assertFalse(PermissionUtil.hasOverridingPermissions(request));
-
-            Mockito.when(acm.getPrivileges(Mockito.anyString())).thenThrow(PATH_NOT_FOUND_EXCEPTION);
-            assertFalse(PermissionUtil.hasOverridingPermissions(request));
-
-            ((MockRequestPathInfo) request.getRequestPathInfo()).setSuffix(null);
-            assertFalse(PermissionUtil.hasOverridingPermissions(request));
-        }
+        ((MockRequestPathInfo) request.getRequestPathInfo()).setSuffix(null);
+        assertFalse(PermissionUtil.hasRemovePermission(request));
     }
 
     @Test

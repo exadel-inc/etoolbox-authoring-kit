@@ -17,7 +17,6 @@ import java.util.Dictionary;
 import java.util.Hashtable;
 import javax.jcr.Session;
 import javax.jcr.security.AccessControlManager;
-import javax.jcr.security.Privilege;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.sling.api.SlingHttpServletRequest;
@@ -202,30 +201,25 @@ public class ConfigDefinitionTest {
     public void shouldGenerateCleanupUrl() throws Exception {
         setUpMocksForConfig();
 
-        Privilege read = Mockito.mock(Privilege.class);
-        Privilege write = Mockito.mock(Privilege.class);
-        Privilege[] rootPrivileges = new Privilege[]{read};
-        Privilege[] configPrivileges = new Privilege[]{read, write};
-
-        AccessControlManager mockAcm = Mockito.mock(AccessControlManager.class);
-        Mockito.when(mockAcm.getPrivileges(Mockito.eq(ConfiguratorConstants.ROOT_PATH))).thenReturn(rootPrivileges);
-        Mockito
-            .when(mockAcm.getPrivileges(Mockito.eq(ConfiguratorConstants.ROOT_PATH + CoreConstants.SEPARATOR_SLASH + TEST_PID)))
-            .thenReturn(configPrivileges);
-
+        String configPath = ConfiguratorConstants.ROOT_PATH + CoreConstants.SEPARATOR_SLASH + TEST_PID;
         ResourceResolver mockResolver = Mockito.mock(ResourceResolver.class);
         Session mockSession = Mockito.mock(Session.class);
+        AccessControlManager mockAcm = Mockito.mock(AccessControlManager.class);
         Mockito.when(mockResolver.adaptTo(Mockito.eq(Session.class))).thenReturn(mockSession);
         Mockito.when(mockSession.getAccessControlManager()).thenReturn(mockAcm);
 
-        SlingHttpServletRequest mockRequest = new MockSlingHttpServletRequest(mockResolver, context.bundleContext());
-        mockRequest.setAttribute(BundleContext.class.getName(), context.request().getAttribute(BundleContext.class.getName()));
-        ((MockRequestPathInfo) mockRequest.getRequestPathInfo()).setSuffix(CoreConstants.SEPARATOR_SLASH + TEST_PID);
-        ConfigDefinition result = ConfigDefinition.from(mockRequest);
+        BundleContext bundleContext = (BundleContext) context.request().getAttribute(BundleContext.class.getName());
+        Mockito.when(mockSession.hasPermission(Mockito.eq(configPath), Mockito.eq(Session.ACTION_REMOVE))).thenReturn(true);
+        ConfigDefinition result = ConfigDefinition.from(newMockConfigRequest(mockResolver, bundleContext));
 
         assertNotNull(result);
-        assertNotNull(result.getCleanupAction());
-        assertTrue(result.getCleanupAction().endsWith(ConfiguratorConstants.SUFFIX_SLASH_DATA));
+        assertEquals(configPath, result.getCleanupAction());
+
+        Mockito.when(mockSession.hasPermission(Mockito.eq(configPath), Mockito.eq(Session.ACTION_REMOVE))).thenReturn(false);
+        result = ConfigDefinition.from(newMockConfigRequest(mockResolver, bundleContext));
+
+        assertNotNull(result);
+        assertEquals(configPath + ConfiguratorConstants.SUFFIX_SLASH_DATA, result.getCleanupAction());
     }
 
     @Test
@@ -381,6 +375,13 @@ public class ConfigDefinitionTest {
         Mockito.when(mockBundleContext.getBundles()).thenReturn(new Bundle[]{Mockito.mock(Bundle.class)});
 
         context.request().setAttribute(BundleContext.class.getName(), mockBundleContext);
+    }
+
+    private SlingHttpServletRequest newMockConfigRequest(ResourceResolver resolver, BundleContext bundleContext) {
+        SlingHttpServletRequest request = new MockSlingHttpServletRequest(resolver, context.bundleContext());
+        request.setAttribute(BundleContext.class.getName(), bundleContext);
+        ((MockRequestPathInfo) request.getRequestPathInfo()).setSuffix(CoreConstants.SEPARATOR_SLASH + TEST_PID);
+        return request;
     }
 
     private void createConfigurationInRepository(boolean published) throws PersistenceException {

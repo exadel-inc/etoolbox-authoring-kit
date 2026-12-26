@@ -16,6 +16,7 @@ package com.exadel.aem.toolkit.core.configurator.utils;
 import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import javax.annotation.Nonnull;
 import javax.jcr.Session;
 import javax.servlet.http.HttpServletRequest;
 
@@ -46,7 +47,7 @@ public class RequestUtil {
      * @param request The current request
      * @return The {@code ResourceResolver} instance, or null if it cannot be obtained
      */
-    public static ResourceResolver getResourceResolver(HttpServletRequest request) {
+    public static ResourceResolver getResourceResolver(@Nonnull HttpServletRequest request) {
         if (request instanceof SlingHttpServletRequest) {
             return ((SlingHttpServletRequest) request).getResourceResolver();
         }
@@ -68,7 +69,7 @@ public class RequestUtil {
      * @param request The current request
      * @return The {@code Session} instance, or null if it cannot be obtained
      */
-    public static Session getSession(HttpServletRequest request) {
+    public static Session getSession(@Nonnull HttpServletRequest request) {
         ResourceResolver resolver = getResourceResolver(request);
         return resolver != null ? resolver.adaptTo(Session.class) : null;
     }
@@ -78,7 +79,7 @@ public class RequestUtil {
      * @param request The current request
      * @return String value; may be null or empty
      */
-    public static String getConfigPid(HttpServletRequest request) {
+    public static String getConfigPid(@Nonnull HttpServletRequest request) {
         String result = request instanceof SlingHttpServletRequest
             ? StringUtils.strip(((SlingHttpServletRequest) request).getRequestPathInfo().getSuffix(), CoreConstants.SEPARATOR_SLASH)
             : StringUtils.substringAfterLast(request.getRequestURI(), ".html/");

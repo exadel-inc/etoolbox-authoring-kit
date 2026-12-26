@@ -14,6 +14,7 @@
 package com.exadel.aem.toolkit.core.configurator.utils;
 
 import java.util.Objects;
+import javax.annotation.Nonnull;
 import javax.jcr.PathNotFoundException;
 import javax.jcr.RepositoryException;
 import javax.jcr.Session;
@@ -52,7 +53,7 @@ public class PermissionUtil {
      * @param request The current request
      * @return True or false
      */
-    public static boolean hasGlobalModifyPermission(HttpServletRequest request) {
+    public static boolean hasGlobalModifyPermission(@Nonnull HttpServletRequest request) {
         Session session = RequestUtil.getSession(request);
         try {
             return Objects.requireNonNull(session).hasPermission(ConfiguratorConstants.ROOT_PATH, Session.ACTION_SET_PROPERTY);
@@ -68,7 +69,7 @@ public class PermissionUtil {
      * @param request The current request
      * @return True or false
      */
-    public static boolean hasModifyPermission(HttpServletRequest request) {
+    public static boolean hasModifyPermission(@Nonnull HttpServletRequest request) {
         String configId = RequestUtil.getConfigPid(request);
         if (StringUtils.isBlank(configId)) {
             return hasGlobalModifyPermission(request);
@@ -81,7 +82,7 @@ public class PermissionUtil {
                     requireNonNull(session)
                     .hasPermission(resourcePath, Session.ACTION_SET_PROPERTY);
         } catch (PathNotFoundException e) {
-            LOG.debug(ERROR_CONFIG_NOT_FOUND, resourcePath);
+            logMissingConfig(resourcePath);
             return hasGlobalModifyPermission(request);
         } catch (RepositoryException e) {
             LOG.error(ERROR_PERMISSIONS_FAILURE, e);
@@ -90,12 +91,12 @@ public class PermissionUtil {
     }
 
     /**
-     * Checks whether the current configuration (the one identified by the request suffix) has specific permissions. In
-     * this case it must be treated specially in regard to user's ability to erase it, etc.
+     * Checks whether the current user has permissions to remove a specific configuration node (the one identified by the
+     * request suffix)
      * @param request The current request
      * @return True or false
      */
-    public static boolean hasOverridingPermissions(HttpServletRequest request) {
+    public static boolean hasRemovePermission(@Nonnull HttpServletRequest request) {
         String configId = RequestUtil.getConfigPid(request);
         if (StringUtils.isBlank(configId)) {
             return false;
@@ -103,12 +104,9 @@ public class PermissionUtil {
         Session session = RequestUtil.getSession(request);
         String resourcePath = ConfiguratorConstants.ROOT_PATH + CoreConstants.SEPARATOR_SLASH + configId;
         try {
-            AccessControlManager acm = Objects.requireNonNull(session).getAccessControlManager();
-            Privilege[] rootPrivileges = acm.getPrivileges(ConfiguratorConstants.ROOT_PATH);
-            Privilege[] configPrivileges = acm.getPrivileges(resourcePath);
-            return !Objects.deepEquals(rootPrivileges, configPrivileges);
+            return Objects.requireNonNull(session).hasPermission(resourcePath, Session.ACTION_REMOVE);
         } catch (PathNotFoundException e) {
-            LOG.debug(ERROR_CONFIG_NOT_FOUND, resourcePath);
+            logMissingConfig(resourcePath);
         } catch (RepositoryException | NullPointerException e) {
             LOG.error(ERROR_PERMISSIONS_FAILURE, e);
         }
@@ -120,7 +118,7 @@ public class PermissionUtil {
      * @param request The current request
      * @return True or false
      */
-    public static boolean hasReplicatePermission(HttpServletRequest request) {
+    public static boolean hasReplicatePermission(@Nonnull HttpServletRequest request) {
         ResourceResolver resolver = RequestUtil.getResourceResolver(request);
         Session session = resolver != null ? resolver.adaptTo(Session.class) : null;
         if (session == null) {
@@ -147,10 +145,18 @@ public class PermissionUtil {
                 }
             }
         } catch (PathNotFoundException e) {
-            LOG.debug(ERROR_CONFIG_NOT_FOUND, resourcePath);
+            logMissingConfig(resourcePath);
         } catch (RepositoryException e) {
             LOG.error(ERROR_PERMISSIONS_FAILURE, e);
         }
         return false;
+    }
+
+    /**
+     * Logs a debug message about a missing configuration node
+     * @param path Path to the configuration node
+     */
+    private static void logMissingConfig(String path) {
+        LOG.debug(ERROR_CONFIG_NOT_FOUND, path);
     }
 }
