@@ -39,6 +39,7 @@ import static org.junit.Assert.assertTrue;
 import com.exadel.aem.toolkit.api.annotations.meta.ResourceTypes;
 import com.exadel.aem.toolkit.core.AemContextFactory;
 import com.exadel.aem.toolkit.core.CoreConstants;
+import com.exadel.aem.toolkit.core.configurator.ConfiguratorConstants;
 import com.exadel.aem.toolkit.core.configurator.models.internal.ConfigAttribute;
 import com.exadel.aem.toolkit.core.configurator.models.internal.ConfigDefinition;
 
@@ -125,6 +126,9 @@ public class FieldUtilTest {
         assertTrue(resources.stream().anyMatch(r -> ResourceTypes.CHECKBOX.equals(r.getResourceType())));
         assertTrue(resources.stream().anyMatch(r -> ResourceTypes.SELECT.equals(r.getResourceType())));
         assertTrue(resources.stream().anyMatch(r -> ResourceTypes.MULTIFIELD.equals(r.getResourceType())));
+        assertTrue(resources.stream().anyMatch(r -> ResourceTypes.HIDDEN.equals(r.getResourceType())
+            && ("./data/textField@DefaultValue").equals(r.getValueMap().get(CoreConstants.PN_NAME, String.class))
+            && ConfiguratorConstants.VALUE_EMPTY.equals(r.getValueMap().get(CoreConstants.PN_VALUE, String.class))));
     }
 
     @Test

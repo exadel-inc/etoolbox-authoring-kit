@@ -32,6 +32,7 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import javax.jcr.Session;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.sling.api.resource.LoginException;
 import org.apache.sling.api.resource.ModifiableValueMap;
 import org.apache.sling.api.resource.PersistenceException;
@@ -102,6 +103,7 @@ public class ConfigChangeListenerTest {
         Map<String, Object> props = new HashMap<>();
         props.put("test.property", "test.value");
         props.put("test.number", 42);
+        props.put("test.empty", ConfiguratorConstants.VALUE_EMPTY);
         context.create().resource(PATH_DATA, props);
         context.resourceResolver().commit();
 
@@ -112,6 +114,10 @@ public class ConfigChangeListenerTest {
         assertNotNull(configuration);
         assertEquals("test.value", configuration.getProperties().get("test.property"));
         assertEquals(42, configuration.getProperties().get("test.number"));
+        assertEquals(StringUtils.EMPTY, configuration.getProperties().get("test.empty"));
+        Resource data = context.resourceResolver().getResource(PATH_DATA);
+        assertNotNull(data);
+        assertEquals(ConfiguratorConstants.VALUE_EMPTY, data.getValueMap().get("test.empty", String.class));
     }
 
     /* ------------
@@ -390,6 +396,30 @@ public class ConfigChangeListenerTest {
         assertEquals(100, result.get("another.property"));
         assertEquals("original.value", result.get("original.property" + ConfiguratorConstants.SUFFIX_BACKUP));
         assertEquals(100, result.get("another.property" + ConfiguratorConstants.SUFFIX_BACKUP));
+    }
+
+    @Test
+    public void shouldApplyEmptyStringForMarker() throws IOException, NoSuchFieldException, InterruptedException {
+        StubConfiguration config = new StubConfiguration(TEST_PID, "test.property", "test.value");
+        StubConfigurationAdmin admin = new StubConfigurationAdmin();
+        admin.register(TEST_PID, config);
+        ConfigChangeListener configChangeListener = registerInjectActivateListener(admin);
+
+        Map<String, Object> props = new HashMap<>();
+        props.put("test.property", ConfiguratorConstants.VALUE_EMPTY);
+        context.create().resource(PATH_DATA, props);
+        context.resourceResolver().commit();
+
+        ResourceChange change = new JcrResourceChange(ResourceChange.ChangeType.CHANGED, PATH_DATA, false, null);
+        configChangeListener.onChange(Collections.singletonList(change));
+
+        Thread.sleep(500);
+        Dictionary<String, ?> result = config.lastUpdate();
+        assertNotNull(result);
+        assertEquals(StringUtils.EMPTY, result.get("test.property"));
+        Resource data = context.resourceResolver().getResource(PATH_DATA);
+        assertNotNull(data);
+        assertEquals(ConfiguratorConstants.VALUE_EMPTY, data.getValueMap().get("test.property", String.class));
     }
 
     @Test

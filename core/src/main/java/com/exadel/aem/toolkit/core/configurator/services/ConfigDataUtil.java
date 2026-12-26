@@ -52,6 +52,50 @@ class ConfigDataUtil {
     }
 
     /**
+     * Checks if the provided {@link Dictionary} contains all the values from the provided {@code Map}
+     * @param dictionary The dictionary (usually a collection of values derived from an OSGi configuration)
+     * @param map        The map (usually a collection of values derived from a JCR resource)
+     * @return True or false
+     */
+    public static boolean containsAll(Dictionary<String, ?> dictionary, Map<String, Object> map) {
+        if (dictionary == null && map == null) {
+            return true;
+        } else if (dictionary == null) {
+            return false;
+        }
+        Map<String, Object> dictAsMap = toMap(dictionary);
+        map = ValueMapUtil.excludeSystemProperties(map);
+        if (dictAsMap.size() < MapUtils.size(map)) {
+            return false;
+        }
+        for (String key : map.keySet()) {
+            Object dictValue = dictAsMap.get(key);
+            Object mapValue = map.get(key);
+            if (mapValue == null) {
+                continue;
+            } else if (dictValue == null) {
+                return false;
+            }
+            if (isCollection(dictValue) && isCollection(mapValue)) {
+                if (!collectionsEqual(dictValue, mapValue)) {
+                    return false;
+                }
+            } else if (isCollection(dictValue) || isCollection(mapValue)) {
+                return false;
+            } else if (ClassUtils.isPrimitiveOrWrapper(dictValue.getClass())
+                && ClassUtils.isPrimitiveOrWrapper(mapValue.getClass())) {
+                return Objects.equals(
+                    ClassUtils.primitiveToWrapper(dictValue.getClass()).cast(dictValue),
+                    ClassUtils.primitiveToWrapper(mapValue.getClass()).cast(mapValue)
+                );
+            } else if (!Objects.equals(dictValue, mapValue)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Extracts backup values from the specified {@link Configuration} instance
      * @param value The source configuration
      * @return The non-null dictionary of values
@@ -106,6 +150,24 @@ class ConfigDataUtil {
     }
 
     /**
+     * Returns a copy of the provided properties map with the empty-value marker replaced with an empty string
+     * @param properties A nullable {@code Map} of source properties; the method returns an empty map for {@code null}
+     * @return A non-null map with normalized values
+     */
+    static Map<String, Object> normalize(Map<String, Object> properties) {
+        Map<String, Object> result = new HashMap<>();
+        if (properties == null) {
+            return result;
+        }
+        for (Map.Entry<String, Object> entry : properties.entrySet()) {
+            result.put(
+                entry.getKey(),
+                ConfiguratorConstants.VALUE_EMPTY.equals(entry.getValue()) ? StringUtils.EMPTY : entry.getValue());
+        }
+        return result;
+    }
+
+    /**
      * Converts a {@link Dictionary} instance to a {@link Map} instance, excluding system properties and properties
      * with unsupported value types
      * @param dictionary The source dictionary
@@ -127,50 +189,6 @@ class ConfigDataUtil {
             }
         }
         return new ValueMapDecorator(valueMap);
-    }
-
-    /**
-     * Checks if the provided {@link Dictionary} contains all the values from the provided {@code Map}
-     * @param dictionary The dictionary (usually a collection of values derived from an OSGi configuration)
-     * @param map        The map (usually a collection of values derived from a JCR resource)
-     * @return True or false
-     */
-    public static boolean containsAll(Dictionary<String, ?> dictionary, Map<String, Object> map) {
-        if (dictionary == null && map == null) {
-            return true;
-        } else if (dictionary == null) {
-            return false;
-        }
-        Map<String, Object> dictAsMap = toMap(dictionary);
-        map = ValueMapUtil.excludeSystemProperties(map);
-        if (dictAsMap.size() < MapUtils.size(map)) {
-            return false;
-        }
-        for (String key : map.keySet()) {
-            Object dictValue = dictAsMap.get(key);
-            Object mapValue = map.get(key);
-            if (mapValue == null) {
-                continue;
-            } else if (dictValue == null) {
-                return false;
-            }
-            if (isCollection(dictValue) && isCollection(mapValue)) {
-                if (!collectionsEqual(dictValue, mapValue)) {
-                    return false;
-                }
-            } else if (isCollection(dictValue) || isCollection(mapValue)) {
-                return false;
-            } else if (ClassUtils.isPrimitiveOrWrapper(dictValue.getClass())
-                && ClassUtils.isPrimitiveOrWrapper(mapValue.getClass())) {
-                return Objects.equals(
-                    ClassUtils.primitiveToWrapper(dictValue.getClass()).cast(dictValue),
-                    ClassUtils.primitiveToWrapper(mapValue.getClass()).cast(mapValue)
-                );
-            } else if (!Objects.equals(dictValue, mapValue)) {
-                return false;
-            }
-        }
-        return true;
     }
 
     /**

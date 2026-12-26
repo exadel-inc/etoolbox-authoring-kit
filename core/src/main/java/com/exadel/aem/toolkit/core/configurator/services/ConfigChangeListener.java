@@ -19,6 +19,7 @@ import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.Hashtable;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
@@ -359,6 +360,7 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
      */
     private void updateConfiguration(Resource resource) {
         String pid = extractPid(resource);
+        Map<String, Object> dataValues = ConfigDataUtil.normalize(resource.getValueMap());
         LOG.info("Updating configuration {} to match user settings", pid);
         Configuration configuration = readConfiguration(pid);
         if (configuration == null) {
@@ -367,7 +369,7 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
         String[] selectedProperties = isAuthorInstance() ? null : extractSelectedProperties(resource);
         if (ConfigDataUtil.containsAll(
             configuration.getProperties(),
-            ValueMapUtil.filter(resource.getValueMap(), selectedProperties))) {
+            ValueMapUtil.filter(dataValues, selectedProperties))) {
             LOG.debug("Configuration {} is up to date with user settings", pid);
             return;
         }
@@ -385,7 +387,7 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
             }
         }
         try {
-            updateConfiguration(configuration, resource, embeddedBackup);
+            updateConfiguration(configuration, resource, dataValues, embeddedBackup);
         } catch (Exception e) {
             LOG.error("Could not update configuration {}", configuration.getPid(), e);
         }
@@ -395,16 +397,18 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
      * Updates the configuration using the properties of the specified resource and embedding a backup of the current
      * configuration state
      * @param configuration The configuration to update
-     * @param data          The resource containing data to use for the update
+     * @param dataResource  A non-null {@link Resource} that contains the update data
+     * @param dataValues    A non-null {@code Map} of normalized properties
      * @param backup        The backup copy of the configuration, if any
      * @throws Exception If the configuration cannot be updated
      */
     private void updateConfiguration(
         Configuration configuration,
-        Resource data,
+        Resource dataResource,
+        Map<String, Object> dataValues,
         Dictionary<String, ?> backup) throws Exception {
 
-        boolean isForeignConfig = !extractPid(data).startsWith(CoreConstants.ROOT_PACKAGE);
+        boolean isForeignConfig = !extractPid(dataResource).startsWith(CoreConstants.ROOT_PACKAGE);
         String originalBundleLocation = null;
         try {
             originalBundleLocation = configuration.getBundleLocation();
@@ -418,21 +422,21 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
         } catch (UnsupportedOperationException e) {
             // Ignored for the sake of using with wcm.io mocks
         }
-        Dictionary<String, Object> updateData = ConfigDataUtil.getData(configuration);
-        String[] selectedProperties = isAuthorInstance() ? null : extractSelectedProperties(data);
+        Dictionary<String, Object> updateValues = ConfigDataUtil.getData(configuration);
+        String[] selectedProperties = isAuthorInstance() ? null : extractSelectedProperties(dataResource);
         ValueMapUtil
             .filter(
-                ValueMapUtil.excludeSystemProperties(data.getValueMap()),
+                ValueMapUtil.excludeSystemProperties(dataValues),
                 selectedProperties)
-            .forEach(updateData::put);
+            .forEach(updateValues::put);
         if (!backup.isEmpty()) {
             Enumeration<String> keys = backup.keys();
             while (keys.hasMoreElements()) {
                 String key = keys.nextElement();
-                updateData.put(StringUtils.appendIfMissing(key, ConfiguratorConstants.SUFFIX_BACKUP), backup.get(key));
+                updateValues.put(StringUtils.appendIfMissing(key, ConfiguratorConstants.SUFFIX_BACKUP), backup.get(key));
             }
         }
-        configuration.update(updateData);
+        configuration.update(updateValues);
         try {
             if (!StringUtils.equals(originalBundleLocation, configuration.getBundleLocation())) {
                 configuration.setBundleLocation(originalBundleLocation);
