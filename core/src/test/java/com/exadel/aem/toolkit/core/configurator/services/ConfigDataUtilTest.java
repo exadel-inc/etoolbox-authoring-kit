@@ -21,6 +21,7 @@ import java.util.Hashtable;
 import java.util.Map;
 
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.junit.Test;
 import org.osgi.service.cm.Configuration;
 import static junitx.framework.Assert.assertFalse;
@@ -66,6 +67,24 @@ public class ConfigDataUtilTest {
         assertEquals(3, CollectionUtils.size(result.get("int.list")));
         assertEquals(3, CollectionUtils.size(result.get("mixed.list")));
         assertNull(result.get("null.list")); // Should be filtered out due to null element
+    }
+
+    @Test
+    public void shouldNormalizeEmptyValueMarker() {
+        Map<String, Object> source = new HashMap<>();
+        source.put("string.property", ConfiguratorConstants.VALUE_EMPTY);
+        source.put("empty.property", StringUtils.EMPTY);
+        source.put("normal.property", "test value");
+        source.put("int.property", 42);
+
+        Map<String, Object> result = ConfigDataUtil.normalize(source);
+
+        assertEquals(StringUtils.EMPTY, result.get("string.property"));
+        assertEquals(StringUtils.EMPTY, result.get("empty.property"));
+        assertEquals("test value", result.get("normal.property"));
+        assertEquals(42, result.get("int.property"));
+        assertEquals(ConfiguratorConstants.VALUE_EMPTY, source.get("string.property"));
+        assertTrue(ConfigDataUtil.normalize(null).isEmpty());
     }
 
     @Test

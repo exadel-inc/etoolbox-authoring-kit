@@ -17,6 +17,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.sling.api.resource.ValueMap;
 import org.apache.sling.api.wrappers.ValueMapDecorator;
 import org.apache.sling.testing.mock.sling.ResourceResolverType;
@@ -119,6 +120,19 @@ public class ValueUtilTest {
 
         assertArrayEquals(new Object[]{"default1", "default2"}, (Object[]) resultValueMap.get("./data/multiValueAttr"));
         assertEquals("defaultValue", resultValueMap.get("./data/singleValueAttr"));
+    }
+
+    @Test
+    public void shouldKeepStoredEmptyString() {
+        singleValueAttribute = new ConfigAttribute(singleValueAttributeDefinition, StringUtils.EMPTY);
+        Mockito.when(configDefinition.getAttributes()).thenReturn(Arrays.asList(singleValueAttribute));
+
+        ValueUtil.processRequest(context.request(), configDefinition);
+
+        FormData resultFormData = FormData.from(context.request());
+        assertNotNull(resultFormData);
+        ValueMap resultValueMap = resultFormData.getValueMap();
+        assertEquals(StringUtils.EMPTY, resultValueMap.get("./data/singleValueAttr"));
     }
 
     @Test
