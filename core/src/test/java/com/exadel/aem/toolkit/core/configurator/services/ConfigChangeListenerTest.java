@@ -87,14 +87,49 @@ public class ConfigChangeListenerTest {
 
     @Test
     public void shouldCleanUpConfigurationsOnActivate() throws PersistenceException, NoSuchFieldException {
+        String anotherPid = "com.example.test.AnotherConfig";
+        String anotherPath = ConfiguratorConstants.ROOT_PATH + CoreConstants.SEPARATOR_SLASH + anotherPid;
+        StubConfiguration config = new StubConfiguration(TEST_PID,
+            "property.one", "modified.value",
+            "property.one" + ConfiguratorConstants.SUFFIX_BACKUP, "original.value");
+        StubConfiguration anotherConfig = new StubConfiguration(anotherPid,
+            ConfiguratorConstants.SUFFIX_BACKUP, Session.ACTION_REMOVE);
+        StubConfigurationAdmin admin = new StubConfigurationAdmin();
+        admin.register(TEST_PID, config);
+        admin.register(anotherPid, anotherConfig);
         context.create().resource(PATH_CONFIG);
+        context.create().resource(anotherPath);
         context.resourceResolver().commit();
 
         assertNotNull(context.resourceResolver().getResource(PATH_CONFIG));
 
-        registerInjectActivateListener(newConfig(true, new String[]{TEST_PID, "com.example.test.AnotherConfig"}));
+        registerInjectActivateListener(admin, newConfig(true, new String[]{TEST_PID, anotherPid}));
 
         assertNull(context.resourceResolver().getResource(PATH_CONFIG));
+        assertNull(context.resourceResolver().getResource(anotherPath));
+        Dictionary<String, ?> result = config.lastUpdate();
+        assertNotNull(result);
+        assertEquals("original.value", result.get("property.one"));
+        assertNull(result.get("property.one" + ConfiguratorConstants.SUFFIX_BACKUP));
+        Dictionary<String, ?> anotherResult = anotherConfig.lastUpdate();
+        assertNotNull(anotherResult);
+        assertTrue(anotherResult.isEmpty());
+    }
+
+    @Test
+    public void shouldIgnoreBlankPidsOnCleanUp() throws PersistenceException, NoSuchFieldException {
+        String keptPid = "com.example.test.KeptConfig";
+        String keptPath = ConfiguratorConstants.ROOT_PATH + CoreConstants.SEPARATOR_SLASH + keptPid;
+        context.create().resource(keptPath);
+        context.create().resource(PATH_CONFIG);
+        context.resourceResolver().commit();
+
+        StubConfigurationAdmin admin = new StubConfigurationAdmin();
+        admin.register(TEST_PID, new StubConfiguration(TEST_PID));
+        registerInjectActivateListener(admin, newConfig(true, new String[]{"", "   ", TEST_PID}));
+
+        assertNull(context.resourceResolver().getResource(PATH_CONFIG));
+        assertNotNull(context.resourceResolver().getResource(keptPath));
     }
 
     @Test
