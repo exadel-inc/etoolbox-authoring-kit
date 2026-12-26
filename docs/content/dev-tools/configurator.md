@@ -47,7 +47,9 @@ By default, the Configurator is available to users who have the privilege to rea
     ]
 }
 ```
-In this script, we first provision the node structure that would appear if/when someone saves a custom config for `com.acme.service.impl.MyServiceImpl`. Then we assign privileges for the user _noadmin_. The _jcr:read_ and _rep:write_ privileges on the PID-specific node allow reading and saving a custom config for this PID. They are necessary to make config editing work for the user. The _crx:replicate_ privilege is optional. It allows publishing and unpublishing the config.
+In this script, we first provision the node structure that would appear if/when someone saves a custom config for `com.acme.service.impl.MyServiceImpl`. Then we assign privileges for the user _noadmin_. The _jcr:read_ and _rep:write_ privileges on the PID-specific node are both required for normal Configurator access: they allow reading the stored configuration state, saving, and resetting a custom config for this PID. A grant with only _rep:write_ is an incomplete configuration: the user can save in some cases, but cannot see the stored configuration state or use Reset reliably. The _crx:replicate_ privilege is optional. It allows publishing and unpublishing the config.
+
+On Reset, a user with permission to remove the configuration node itself removes the whole node. A config-only user with _jcr:read_ and _rep:write_ on the PID-specific node cannot remove the node, because the parent `/conf/etoolbox/authoring-kit/configurator` folder is not writable for this user. In this case, Reset removes only the stored `data` child and restores the previous configuration values. Delete permission on the parent folder is not required.
 
 ## Gotchas
 
