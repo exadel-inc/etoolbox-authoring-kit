@@ -158,6 +158,10 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
      */
     private void activateWithCleanUp(ResourceResolver resolver, String[] pids) throws PersistenceException {
         for (String pid : pids) {
+            if (StringUtils.isBlank(pid)) {
+                LOG.debug("Skipping blank configuration PID");
+                continue;
+            }
             LOG.info("Cleaning up user-defined configuration {}", pid);
             String configPath = ConfiguratorConstants.ROOT_PATH + CoreConstants.SEPARATOR_SLASH + pid;
             Resource configResource = resolver.getResource(configPath);

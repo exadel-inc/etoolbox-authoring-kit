@@ -98,6 +98,20 @@ public class ConfigChangeListenerTest {
     }
 
     @Test
+    public void shouldIgnoreBlankPidsOnCleanUp() throws PersistenceException, NoSuchFieldException {
+        String keptPid = "com.example.test.KeptConfig";
+        String keptPath = ConfiguratorConstants.ROOT_PATH + CoreConstants.SEPARATOR_SLASH + keptPid;
+        context.create().resource(keptPath);
+        context.create().resource(PATH_CONFIG);
+        context.resourceResolver().commit();
+
+        registerInjectActivateListener(newConfig(true, new String[]{"", "   ", TEST_PID}));
+
+        assertNull(context.resourceResolver().getResource(PATH_CONFIG));
+        assertNotNull(context.resourceResolver().getResource(keptPath));
+    }
+
+    @Test
     public void shouldUpdateConfigurationsOnActivate() throws IOException, NoSuchFieldException {
         context.create().resource(PATH_CONFIG);
         Map<String, Object> props = new HashMap<>();
