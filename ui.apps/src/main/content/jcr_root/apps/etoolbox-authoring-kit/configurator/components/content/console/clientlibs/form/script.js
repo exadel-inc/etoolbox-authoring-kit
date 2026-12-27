@@ -14,7 +14,10 @@
 (function (window, document, $, ns) {
     'use strict';
 
+    const AMENDMENT_ATTRIBUTE = 'data-amendment';
+
     const foundationUi = $(window).adaptTo('foundation-ui');
+    const foundationRegistry = $(window).adaptTo('foundation-registry');
     let loadedFormValues;
 
     /* --------------
@@ -97,13 +100,17 @@
      */
     async function save() {
         foundationUi.wait();
+        const $form = $('#config');
+        amendMultifield($form);
         try {
-            await $('#config').adaptTo('foundation-form').submitAsync();
+            await $form.adaptTo('foundation-form').submitAsync();
         } catch (e) {
             console.error('Failed to save configuration:', e);
             foundationUi.notify('Error', 'Failed to save configuration: ' + (e.message || e.statusText || e), 'error');
             foundationUi.clearWait();
             return;
+        } finally {
+            unamendMultifield($form);
         }
         try {
             const hasChange = await reloadAsyncUntilChange();
@@ -275,6 +282,50 @@
     }
 
     /**
+     * Appends a temporary hidden value input for each unchecked checkbox in the multifield items of the form
+     * <p>Granite renders an unchecked checkbox without a value parameter and stores its {@code uncheckedValue} only
+     * in an {@code @DefaultValue} hint. Sling applies that hint only when the whole multi-value property is missing,
+     * so an unchecked item disappears from the submitted array as soon as another item is checked. Granite has no
+     * serialization extension or submit hook for the direct {@code submitAsync()} call, so the missing per-item value
+     * must be restored in the form DOM before serialization
+     * @param $form A non-null jQuery object for the configuration form
+     */
+    function amendMultifield($form) {
+        unamendMultifield($form);
+        const form = $form[0];
+        if (!form) {
+            return;
+        }
+        form
+            .querySelectorAll('coral-multifield-item input[type="checkbox"][name]')
+            .forEach((checkbox) => {
+                if (checkbox.checked) {
+                    return;
+                }
+                const name = checkbox.getAttribute('name');
+                if (!name) {
+                    return;
+                }
+                const anchor = checkbox.closest('coral-checkbox') || checkbox;
+                let defaultValue = 'false';
+                let sibling = anchor.nextElementSibling;
+                while (sibling) {
+                    if (sibling.matches('input[type="hidden"]') && sibling.name === name + '@DefaultValue') {
+                        defaultValue = sibling.value;
+                        break;
+                    }
+                    sibling = sibling.nextElementSibling;
+                }
+                const uncheckedValue = document.createElement('input');
+                uncheckedValue.type = 'hidden';
+                uncheckedValue.name = name;
+                uncheckedValue.value = defaultValue;
+                uncheckedValue.setAttribute(AMENDMENT_ATTRIBUTE, 'checkbox');
+                anchor.parentNode.insertBefore(uncheckedValue, anchor);
+            });
+    }
+
+    /**
      * Extracts a meaningful error message from an error object
      * @param e {any}
      * @returns {string}
@@ -356,6 +407,18 @@
             document.body.appendChild(dialog);
             dialog.show();
         });
+    }
+
+    /**
+     * Removes the temporary hidden value inputs added by {@link amendMultifield}
+     * @param $form A non-null jQuery object for the configuration form
+     */
+    function unamendMultifield($form) {
+        const form = $form[0];
+        if (!form) {
+            return;
+        }
+        form.querySelectorAll('[' + AMENDMENT_ATTRIBUTE + ']').forEach((element) => element.remove());
     }
 
     /* --------------
@@ -466,4 +529,20 @@
         .on('click.eak', '#button-reset', onResetClick)
         .on('click.eak', '#button-save', onSaveClick)
         .on('click.eak', '#button-unpublish', onUnpublishClick);
+
+    if (foundationRegistry) {
+        foundationRegistry.register('foundation.form.submit', {
+            selector: '#config',
+            handler: function (form) {
+                const $form = $(form);
+                amendMultifield($form);
+                return {
+                    post: function () {
+                        unamendMultifield($form);
+                        return $.when();
+                    }
+                };
+            }
+        });
+    }
 })(window, document, Granite.$, Granite.EAKUtils);
