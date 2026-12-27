@@ -136,6 +136,19 @@ public class ValueUtilTest {
     }
 
     @Test
+    public void shouldKeepStoredEmptyArray() {
+        multiValueAttribute = new ConfigAttribute(multiValueAttributeDefinition, new String[0]);
+        Mockito.when(configDefinition.getAttributes()).thenReturn(Arrays.asList(multiValueAttribute));
+
+        ValueUtil.processRequest(context.request(), configDefinition);
+
+        FormData resultFormData = FormData.from(context.request());
+        assertNotNull(resultFormData);
+        ValueMap resultValueMap = resultFormData.getValueMap();
+        assertArrayEquals(new Object[0], (Object[]) resultValueMap.get("./data/multiValueAttr"));
+    }
+
+    @Test
     public void shouldSkipAttributesWithNullValuesAndDefaults() {
         multiValueAttribute = new ConfigAttribute(multiValueAttributeDefinition, null);
         singleValueAttribute = new ConfigAttribute(singleValueAttributeDefinition, null);

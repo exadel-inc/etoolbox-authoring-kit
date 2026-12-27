@@ -49,6 +49,7 @@ import org.osgi.service.cm.Configuration;
 import org.osgi.service.cm.ConfigurationAdmin;
 import io.wcm.testing.mock.aem.junit.AemContext;
 import junitx.util.PrivateAccessor;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -455,6 +456,35 @@ public class ConfigChangeListenerTest {
         Resource data = context.resourceResolver().getResource(PATH_DATA);
         assertNotNull(data);
         assertEquals(ConfiguratorConstants.VALUE_EMPTY, data.getValueMap().get("test.property", String.class));
+    }
+
+    @Test
+    public void shouldApplyEmptyArrayDeclaration() throws IOException, NoSuchFieldException, InterruptedException {
+        Long[] originalValues = new Long[]{21L, 22L, 23L};
+        StubConfiguration config = new StubConfiguration(TEST_PID, "longArray", originalValues);
+        StubConfigurationAdmin admin = new StubConfigurationAdmin();
+        admin.register(TEST_PID, config);
+        ConfigChangeListener configChangeListener = registerInjectActivateListener(admin);
+
+        Map<String, Object> props = new HashMap<>();
+        props.put("longArray" + ConfiguratorConstants.SUFFIX_TYPE_HINT, "Long[]");
+        context.create().resource(PATH_DATA, props);
+        context.resourceResolver().commit();
+
+        ResourceChange change = new JcrResourceChange(ResourceChange.ChangeType.CHANGED, PATH_DATA, false, null);
+        configChangeListener.onChange(Collections.singletonList(change));
+        Thread.sleep(500);
+
+        Dictionary<String, ?> result = config.lastUpdate();
+        assertNotNull(result);
+        assertEquals(Long[].class, result.get("longArray").getClass());
+        assertEquals(0, ((Long[]) result.get("longArray")).length);
+        assertArrayEquals(originalValues, (Long[]) result.get("longArray" + ConfiguratorConstants.SUFFIX_BACKUP));
+        int updateCount = config.updateCount();
+
+        configChangeListener.onChange(Collections.singletonList(change));
+        Thread.sleep(500);
+        assertEquals(updateCount, config.updateCount());
     }
 
     @Test

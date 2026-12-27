@@ -51,6 +51,8 @@ public class ConfigDataUtilTest {
         dictionary.put("int.list", Arrays.asList(1, 2, 3));
         dictionary.put("mixed.list", Arrays.asList("string", 42, true));
         dictionary.put("null.list", Arrays.asList("value", null, "another"));
+        String typeHintKey = "longArray" + ConfiguratorConstants.SUFFIX_TYPE_HINT;
+        dictionary.put(typeHintKey, "Long[]");
 
         Map<String, Object> result = ConfigDataUtil.toMap(dictionary);
         assertNotNull(result);
@@ -67,6 +69,7 @@ public class ConfigDataUtilTest {
         assertEquals(3, CollectionUtils.size(result.get("int.list")));
         assertEquals(3, CollectionUtils.size(result.get("mixed.list")));
         assertNull(result.get("null.list")); // Should be filtered out due to null element
+        assertNull(result.get(typeHintKey));
     }
 
     @Test
@@ -85,6 +88,31 @@ public class ConfigDataUtilTest {
         assertEquals(42, result.get("int.property"));
         assertEquals(ConfiguratorConstants.VALUE_EMPTY, source.get("string.property"));
         assertTrue(ConfigDataUtil.normalize(null).isEmpty());
+    }
+
+    @Test
+    public void shouldNormalizeDeclaredEmptyArrays() {
+        Map<String, Object> source = new HashMap<>();
+        source.put("stringArray" + ConfiguratorConstants.SUFFIX_TYPE_HINT, "String[]");
+        source.put("longArray" + ConfiguratorConstants.SUFFIX_TYPE_HINT, "Long[]");
+        source.put("doubleArray" + ConfiguratorConstants.SUFFIX_TYPE_HINT, "Double[]");
+        source.put("booleanArray" + ConfiguratorConstants.SUFFIX_TYPE_HINT, "Boolean[]");
+        source.put("unknownArray" + ConfiguratorConstants.SUFFIX_TYPE_HINT, "Object[]");
+        source.put("existingArray" + ConfiguratorConstants.SUFFIX_TYPE_HINT, "String[]");
+        source.put("existingArray", new String[]{"value", "another"});
+
+        Map<String, Object> result = ConfigDataUtil.normalize(source);
+
+        assertEquals(5, result.size());
+        assertEquals(String[].class, result.get("stringArray").getClass());
+        assertEquals(0, Array.getLength(result.get("stringArray")));
+        assertEquals(Long[].class, result.get("longArray").getClass());
+        assertEquals(0, Array.getLength(result.get("longArray")));
+        assertEquals(Double[].class, result.get("doubleArray").getClass());
+        assertEquals(0, Array.getLength(result.get("doubleArray")));
+        assertEquals(Boolean[].class, result.get("booleanArray").getClass());
+        assertEquals(0, Array.getLength(result.get("booleanArray")));
+        assertEquals(2, Array.getLength(result.get("existingArray")));
     }
 
     @Test
@@ -138,6 +166,7 @@ public class ConfigDataUtilTest {
         dictionary.put("boolean.property", true);
         dictionary.put("string.array", new String[]{"value1", "value2"});
         dictionary.put("int.list", Arrays.asList(1, 2, 3));
+        dictionary.put("ignored", new String[0]);
         dictionary.put("dummy$backup$", "dummy"); // Should be ignored
 
         Map<String, Object> map = new HashMap<>();
@@ -145,6 +174,7 @@ public class ConfigDataUtilTest {
         map.put("boolean.property", Boolean.valueOf(true));
         map.put("string.array", new String[]{"value1", "value2"});
         map.put("int.list", Arrays.asList(1, 2, new Integer("3")));
+        map.put("ignored" + ConfiguratorConstants.SUFFIX_TYPE_HINT, "String[]");
 
         assertTrue(ConfigDataUtil.containsAll(dictionary, map));
         map.put("string.array", Arrays.asList("value1", "value2"));
@@ -216,6 +246,7 @@ public class ConfigDataUtilTest {
         assertEquals(42, result.get("number"));
         assertNull(result.get("normal.property")); // Should not be included as it's not a backup
         assertNull(result.get("service.pid")); // Should not be included as it's not a backup
+        assertNull(result.get("property1" + ConfiguratorConstants.SUFFIX_TYPE_HINT)); // Should be excluded
     }
 
     @Test
@@ -233,6 +264,7 @@ public class ConfigDataUtilTest {
         assertNull(result.get("property1" + ConfiguratorConstants.SUFFIX_BACKUP)); // Should be excluded
         assertNull(result.get(ConfiguratorConstants.ATTR_CONFIGURATOR)); // Should be excluded
         assertNull(result.get(ConfiguratorConstants.ATTR_NAME_HINT)); // Should be excluded
+        assertNull(result.get("normal.property" + ConfiguratorConstants.SUFFIX_TYPE_HINT)); // Should be excluded
     }
 
     private Configuration createMockConfiguration() {
@@ -244,11 +276,13 @@ public class ConfigDataUtilTest {
         props.put("normal.property", "test value");
         props.put("another.property", 123);
         props.put("boolean.property", true);
+        props.put("normal.property" + ConfiguratorConstants.SUFFIX_TYPE_HINT, "String");
 
         // Backup properties that should be included in getBackup
         props.put("property1" + ConfiguratorConstants.SUFFIX_BACKUP, "backup value 1");
         props.put("property2" + ConfiguratorConstants.SUFFIX_BACKUP, "backup value 2");
         props.put("number" + ConfiguratorConstants.SUFFIX_BACKUP, 42);
+        props.put("property1" + ConfiguratorConstants.SUFFIX_TYPE_HINT + ConfiguratorConstants.SUFFIX_BACKUP, "String[]");
 
         // Excluded properties
         props.put("service.pid", "com.example.service");

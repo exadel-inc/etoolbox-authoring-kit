@@ -130,6 +130,8 @@ public class FieldUtilTest {
         assertTrue(resources.stream().anyMatch(r -> ResourceTypes.HIDDEN.equals(r.getResourceType())
             && ("./data/textField@DefaultValue").equals(r.getValueMap().get(CoreConstants.PN_NAME, String.class))
             && ConfiguratorConstants.VALUE_EMPTY.equals(r.getValueMap().get(CoreConstants.PN_VALUE, String.class))));
+        assertHiddenFieldPresent(resources, "./data/multiValueField@Delete", "true");
+        assertHiddenFieldPresent(resources, "./data/multiValueField$typehint$", "String[]");
     }
 
     @Test
@@ -164,6 +166,8 @@ public class FieldUtilTest {
         assertEquals("false", nestedFieldProperties.get("uncheckedValue", String.class));
         assertHiddenFieldPresent(resources, "./data/booleanArray@TypeHint", "Boolean[]");
         assertHiddenFieldPresent(resources, "./data/booleanArray@IgnoreBlanks", "true");
+        assertHiddenFieldPresent(resources, "./data/booleanArray@Delete", "true");
+        assertHiddenFieldPresent(resources, "./data/booleanArray$typehint$", "Boolean[]");
     }
 
     @Test
@@ -218,6 +222,7 @@ public class FieldUtilTest {
             .map(res -> res.getValueMap().get(CoreConstants.PN_NAME, String.class)
                 + "=" + res.getValueMap().get(CoreConstants.PN_VALUE, String.class))
             .filter(str -> !str.contains(CoreConstants.SEPARATOR_AT))
+            .filter(str -> !str.contains(ConfiguratorConstants.SUFFIX_TYPE_HINT))
             .toArray(String[]::new);
         assertArrayEquals(
             new String[]{
