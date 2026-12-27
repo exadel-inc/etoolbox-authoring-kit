@@ -40,8 +40,8 @@ import org.osgi.service.component.annotations.Reference;
 import com.exadel.aem.toolkit.api.annotations.injectors.Children;
 import com.exadel.aem.toolkit.core.injectors.utils.AdaptationUtil;
 import com.exadel.aem.toolkit.core.injectors.utils.CastUtil;
-import com.exadel.aem.toolkit.core.injectors.utils.InstantiationUtil;
 import com.exadel.aem.toolkit.core.injectors.utils.TypeUtil;
+import com.exadel.aem.toolkit.core.utils.ObjectFactory;
 import com.exadel.aem.toolkit.core.utils.ObjectInspector;
 import com.exadel.aem.toolkit.core.utils.ResourceFactory;
 
@@ -194,7 +194,7 @@ public class ChildrenInjector extends BaseInjector<Children> {
         }
         return Arrays.stream(annotation.filters())
             .filter(cls -> ClassUtils.isAssignable(cls, Predicate.class))
-            .map(InstantiationUtil::getObjectInstance)
+            .map(ObjectFactory::newObject)
             .filter(Objects::nonNull)
             .map(filter -> (Predicate<Resource>) filter)
             .reduce(Predicate::and)

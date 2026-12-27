@@ -39,7 +39,7 @@ import com.day.cq.i18n.I18n;
 
 import com.exadel.aem.toolkit.api.annotations.injectors.I18N;
 import com.exadel.aem.toolkit.core.injectors.utils.AdaptationUtil;
-import com.exadel.aem.toolkit.core.injectors.utils.InstantiationUtil;
+import com.exadel.aem.toolkit.core.utils.ObjectFactory;
 
 /**
  * Provides injecting into a Sling model an {@link com.day.cq.i18n.I18n} object that corresponds to the current locale,
@@ -86,7 +86,7 @@ public class I18nInjector extends BaseInjector<I18N> {
     public Injectable getValue(Object adaptable, String name, Type type, I18N annotation) {
         String value = StringUtils.defaultIfEmpty(annotation.value(), name);
 
-        Function<Object, Locale> localeDetector = InstantiationUtil.getObjectInstance(annotation.localeDetector());
+        Function<Object, Locale> localeDetector = ObjectFactory.newObject(annotation.localeDetector());
         Locale locale = StringUtils.isNotBlank(annotation.locale())
             ? getLocale(annotation.locale())
             : getLocale(adaptable, localeDetector);

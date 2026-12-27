@@ -33,6 +33,7 @@ import org.apache.sling.api.wrappers.ValueMapDecorator;
 import org.osgi.service.cm.Configuration;
 
 import com.exadel.aem.toolkit.core.configurator.ConfiguratorConstants;
+import com.exadel.aem.toolkit.core.utils.ObjectFactory;
 import com.exadel.aem.toolkit.core.utils.ObjectInspector;
 import com.exadel.aem.toolkit.core.utils.ValueMapUtil;
 
@@ -180,7 +181,7 @@ class ConfigDataUtil {
             if (!ObjectInspector.isEmpty(result.get(entry.getKey()))) {
                 continue;
             }
-            Object emptyArray = toEmptyArray(entry.getValue());
+            Object emptyArray = ObjectFactory.newArray(entry.getValue());
             if (emptyArray != null) {
                 result.put(entry.getKey(), emptyArray);
             }
@@ -297,25 +298,5 @@ class ConfigDataUtil {
      */
     private static boolean isValidType(Class<?> type) {
         return ClassUtils.isPrimitiveOrWrapper(type) || String.class.equals(type);
-    }
-
-    /**
-     * Creates an empty typed array for the specified JCR type hint
-     * @param type The JCR type hint value, such as {@code Long[]}
-     * @return A new empty array, or null if the type hint is not supported
-     */
-    private static Object toEmptyArray(String type) {
-        switch (type) {
-            case "String[]":
-                return new String[0];
-            case "Long[]":
-                return new Long[0];
-            case "Double[]":
-                return new Double[0];
-            case "Boolean[]":
-                return new Boolean[0];
-            default:
-                return null;
-        }
     }
 }
