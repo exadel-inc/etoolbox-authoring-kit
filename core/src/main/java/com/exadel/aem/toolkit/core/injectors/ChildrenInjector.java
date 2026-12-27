@@ -43,6 +43,7 @@ import com.exadel.aem.toolkit.core.injectors.utils.CastUtil;
 import com.exadel.aem.toolkit.core.injectors.utils.InstantiationUtil;
 import com.exadel.aem.toolkit.core.injectors.utils.TypeUtil;
 import com.exadel.aem.toolkit.core.utils.ObjectInspector;
+import com.exadel.aem.toolkit.core.utils.ResourceFactory;
 
 /**
  * Provides injecting into a Sling model a collection of resources or secondary models that are derived from resources
@@ -154,7 +155,7 @@ public class ChildrenInjector extends BaseInjector<Children> {
             return Collections.emptyList();
         }
         return childResources.stream()
-            .map(resource -> InstantiationUtil.getFilteredResource(resource, settingsHolder.prefix(), settingsHolder.postfix()))
+            .map(resource -> ResourceFactory.filter(resource, settingsHolder.prefix(), settingsHolder.postfix()))
             .map(resource -> getAdaptedObject(source, resource, actualType))
             .filter(Objects::nonNull)
             .collect(Collectors.toList());

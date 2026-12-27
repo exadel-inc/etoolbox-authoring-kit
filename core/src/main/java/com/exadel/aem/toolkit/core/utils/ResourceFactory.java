@@ -22,6 +22,7 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
@@ -49,6 +50,25 @@ public class ResourceFactory {
      * Default (instantiation-restricting) constructor
      */
     private ResourceFactory() {
+    }
+
+    /**
+     * Returns a resource view that exposes only the properties and children of the given resource whose names match
+     * the provided prefix and/or postfix. If both the prefix and the postfix are null or empty, the original resource
+     * is returned unchanged; otherwise, a filtered view of the resource is returned. Matching prefix and postfix
+     * fragments are removed from exposed property names, and child lookups complete requested names with the same
+     * fragments
+     * @param current A non-null {@link Resource} whose properties and children are filtered
+     * @param prefix  A nullable prefix that property and child names must start with
+     * @param postfix A nullable postfix that property and child names must end with
+     * @return A non-null {@code Resource} instance; the provided {@code current} resource if no filters are set,
+     *         otherwise a filtered view of {@code current}
+     */
+    public static Resource filter(@Nonnull Resource current, @Nullable String prefix, @Nullable String postfix) {
+        if (StringUtils.isEmpty(prefix) && StringUtils.isEmpty(postfix)) {
+            return current;
+        }
+        return new FilteredResourceDecorator(current, prefix, postfix);
     }
 
     /**

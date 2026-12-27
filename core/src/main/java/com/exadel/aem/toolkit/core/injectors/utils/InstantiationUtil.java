@@ -15,13 +15,11 @@ package com.exadel.aem.toolkit.core.injectors.utils;
 
 import java.lang.reflect.InvocationTargetException;
 
-import org.apache.commons.lang3.StringUtils;
-import org.apache.sling.api.resource.Resource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Contains utility methods for creating instances ob objects
+ * Contains utility methods for creating instances of objects
  * <p><u>Note</u>: This class is not a part of the public API and is subject to change. Do not use it in your own
  * code</p>
  */
@@ -51,20 +49,5 @@ public class InstantiationUtil {
             LOG.error("Could not initialize object {}", type.getName(), ex);
         }
         return null;
-    }
-
-    /**
-     * Gets an existing resource or else creates a new {@code Resource} that contains properties from the given current
-     * resource filtered with a predicate
-     * @param current {@code Resource} object contains properties to be filtered
-     * @param prefix  {@code String} representing an optional prefix the properties are checked against when filtering
-     * @param postfix {@code String} representing an optional postfix the properties are checked against when filtering
-     * @return {@code Resource} instance, or null if retrieval failed
-     */
-    public static Resource getFilteredResource(Resource current, String prefix, String postfix) {
-        if (StringUtils.isEmpty(prefix) && StringUtils.isEmpty(postfix)) {
-            return current;
-        }
-        return new FilteredResourceDecorator(current, prefix, postfix);
     }
 }

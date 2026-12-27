@@ -30,9 +30,9 @@ import org.osgi.service.component.annotations.Reference;
 import com.exadel.aem.toolkit.api.annotations.injectors.Child;
 import com.exadel.aem.toolkit.core.injectors.utils.AdaptationUtil;
 import com.exadel.aem.toolkit.core.injectors.utils.CastUtil;
-import com.exadel.aem.toolkit.core.injectors.utils.InstantiationUtil;
 import com.exadel.aem.toolkit.core.injectors.utils.TypeUtil;
 import com.exadel.aem.toolkit.core.utils.ObjectInspector;
+import com.exadel.aem.toolkit.core.utils.ResourceFactory;
 
 /**
  * Provides injecting into a Sling model a child resource or a secondary model that is adapted from a child resource
@@ -89,7 +89,7 @@ public class ChildInjector extends BaseInjector<Child> {
             return Injectable.EMPTY;
         }
 
-        Resource preparedResource = InstantiationUtil.getFilteredResource(
+        Resource preparedResource = ResourceFactory.filter(
             currentResource,
             annotation.prefix(),
             annotation.postfix()
