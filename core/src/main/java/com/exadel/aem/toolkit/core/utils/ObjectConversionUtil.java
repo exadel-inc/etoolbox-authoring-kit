@@ -20,10 +20,8 @@ import java.lang.reflect.Modifier;
 import java.util.Collections;
 import java.util.Map;
 
-import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -42,8 +40,6 @@ public class ObjectConversionUtil {
     private static final TypeReference<Map<String, Object>> PROPERTY_MAP_REFERENCE = new TypeReference<Map<String, Object>>() {
     };
     private static final ObjectMapper OBJECT_MAPPER;
-    private static final String EXCEPTION_COULD_NOT_PARSE = "Could not parse JSON value";
-    private static final String EXCEPTION_COULD_NOT_READ = "Could not read the object";
 
     static {
         OBJECT_MAPPER = new ObjectMapper();
@@ -57,26 +53,6 @@ public class ObjectConversionUtil {
     }
 
     /**
-     * Gets whether the given string value represents a valid JSON object
-     * @param value A nullable string value
-     * @return True or false
-     */
-    public static boolean isJson(String value) {
-        if (StringUtils.isBlank(value)) {
-            return false;
-        }
-        try {
-            OBJECT_MAPPER.readTree(value);
-            return true;
-        } catch (JsonProcessingException e) {
-            return false;
-        } catch (IOException e) {
-            LOG.error(EXCEPTION_COULD_NOT_PARSE, e);
-            return false;
-        }
-    }
-
-    /**
      * Analyzes the structure of the given Java entity and converts its available methods and accessors into the
      * property map. The method reveals the same fields and methods that the {@code Jackson} serializer would find
      * @param value An arbitrary object
@@ -86,7 +62,7 @@ public class ObjectConversionUtil {
         try {
             return OBJECT_MAPPER.convertValue(value, PROPERTY_MAP_REFERENCE);
         } catch (IllegalArgumentException e) {
-            LOG.error(EXCEPTION_COULD_NOT_READ, e);
+            LOG.error("Could not read the object", e);
         }
         return Collections.emptyMap();
     }

@@ -33,6 +33,7 @@ import org.apache.commons.lang3.math.NumberUtils;
 
 import com.exadel.aem.toolkit.core.CoreConstants;
 import com.exadel.aem.toolkit.core.injectors.Injectable;
+import com.exadel.aem.toolkit.core.utils.ObjectInspector;
 
 /**
  * Contains utility methods for casting value types involved in Sing injectors processing.
@@ -218,7 +219,7 @@ public class CastUtil {
      * original one if type casting is not possible or not needed
      */
     private static Injectable toInstanceOfType(Object value, Type type) {
-        if (TypeUtil.isEmpty(value) || value.getClass().equals(type) || type instanceof ParameterizedType) {
+        if (ObjectInspector.isEmpty(value) || value.getClass().equals(type) || type instanceof ParameterizedType) {
             return Injectable.of(value);
         }
         assert type instanceof Class<?>;

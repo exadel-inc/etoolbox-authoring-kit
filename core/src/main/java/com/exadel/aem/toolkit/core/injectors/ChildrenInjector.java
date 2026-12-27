@@ -42,6 +42,7 @@ import com.exadel.aem.toolkit.core.injectors.utils.AdaptationUtil;
 import com.exadel.aem.toolkit.core.injectors.utils.CastUtil;
 import com.exadel.aem.toolkit.core.injectors.utils.InstantiationUtil;
 import com.exadel.aem.toolkit.core.injectors.utils.TypeUtil;
+import com.exadel.aem.toolkit.core.utils.ObjectInspector;
 
 /**
  * Provides injecting into a Sling model a collection of resources or secondary models that are derived from resources
@@ -171,7 +172,8 @@ public class ChildrenInjector extends BaseInjector<Children> {
         if (Resource.class.equals(type) || Object.class.equals(type)) {
             return childResource;
         }
-        if (source instanceof SlingHttpServletRequest && TypeUtil.isSlingRequestAdapter(modelFactory, type)) {
+        if (source instanceof SlingHttpServletRequest
+            && ObjectInspector.isSlingAdapter(type, modelFactory, SlingHttpServletRequest.class)) {
             return adapterManager.getAdapter(
                 AdaptationUtil.getRequest((SlingHttpServletRequest) source, childResource),
                 type);

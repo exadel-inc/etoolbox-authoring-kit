@@ -13,7 +13,7 @@
  */
 package com.exadel.aem.toolkit.core.injectors;
 
-import com.exadel.aem.toolkit.core.injectors.utils.TypeUtil;
+import com.exadel.aem.toolkit.core.utils.ObjectInspector;
 
 /**
  * Represents a value that can have a fallback
@@ -50,7 +50,7 @@ public class Injectable {
      * @return True or false
      */
     public boolean isDefault() {
-        return isFallback || TypeUtil.isEmpty(value);
+        return isFallback || ObjectInspector.isEmpty(value);
     }
 
     /**
