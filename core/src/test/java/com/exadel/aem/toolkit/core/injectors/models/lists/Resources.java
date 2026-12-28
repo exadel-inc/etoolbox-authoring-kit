@@ -46,6 +46,9 @@ public class Resources extends RequestAdapterBase<List<Resource>> {
     @EToolboxList(EToolboxListInjectorTest.SIMPLE_LIST_PATH)
     private Object objectValue;
 
+    @EToolboxList(EToolboxListInjectorTest.SIMPLE_LIST_PATH)
+    private Set<?> wildcardValue;
+
     @Self
     private Supplier supplier;
 
@@ -72,6 +75,10 @@ public class Resources extends RequestAdapterBase<List<Resource>> {
 
     public Resource[] getArrayValue() {
         return arrayValue;
+    }
+
+    public Set<?> getWildcardValue() {
+        return wildcardValue;
     }
 
     @Override
