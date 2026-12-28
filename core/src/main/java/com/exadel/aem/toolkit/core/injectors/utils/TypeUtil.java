@@ -15,6 +15,8 @@ package com.exadel.aem.toolkit.core.injectors.utils;
 
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.lang.reflect.TypeVariable;
+import java.lang.reflect.WildcardType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -46,13 +48,13 @@ public class TypeUtil {
      * Retrieves whether the provided {@code Type} of Java class member is a parametrized collection type, and its
      * parameter type matches the list of allowed value types
      * @param value  {@code Type} reference that matches a Java class member
-     * @param sample {@code Class} object representing the parameter type
+     * @param ofType A non-null {@code Class} object. The element type must be this class or its subtype
      * @param strict If set to {@code true}, the {@code value} must be exactly {@code Collection}, {@code List} or
      *               {@code Set}. Otherwise, the value just needs to be assignable to a collection type
      * @return True or false
      */
-    public static boolean isSupportedCollectionOfType(Type value, Class<?> sample, boolean strict) {
-        return isSupportedCollectionOfType(value, componentType -> ClassUtils.isAssignable(componentType, sample), strict);
+    public static boolean isSupportedCollectionOfType(Type value, Class<?> ofType, boolean strict) {
+        return isSupportedCollectionOfType(value, componentType -> ClassUtils.isAssignable(componentType, ofType), strict);
     }
 
     /**
@@ -104,11 +106,11 @@ public class TypeUtil {
     /**
      * Gets whether the provided {@code Type} represents a Java array of the provided type
      * @param value  {@code Type} reference that matches a Java class member
-     * @param sample {@code Class} object that the array type must match
+     * @param ofType A non-null {@code Class} object. The element type must be this class or its subtype
      * @return True or false
      */
-    public static boolean isArrayOfType(Type value, Class<?> sample) {
-        return isArrayOfType(value, componentType -> ClassUtils.isAssignable(componentType, sample));
+    public static boolean isArrayOfType(Type value, Class<?> ofType) {
+        return isArrayOfType(value, componentType -> ClassUtils.isAssignable(componentType, ofType));
     }
 
     /**
@@ -154,20 +156,6 @@ public class TypeUtil {
      * Gets whether the provided {@code Type} object represents either a collection of type {@link Collection},
      * {@link List} or {@link Set}, or else an array of elements having the provided type
      * @param value  {@code Type} object
-     * @param sample {@code Class} object that the array/collection type must match
-     * @param strict If set to {@code true}, and {@code value} is a collection type, the {@code value} must be exactly
-     *               {@code Collection}, {@code List} or {@code Set}. Otherwise, the value just needs to be assignable
-     *               to a collection type. This flag does not have meaning if {@code value} is not a collection type
-     * @return True or false
-     */
-    public static boolean isSupportedCollectionOrArrayOfType(Type value, Class<?> sample, boolean strict) {
-        return isSupportedCollectionOrArrayOfType(value, cls -> ClassUtils.isAssignable(sample, cls), strict);
-    }
-
-    /**
-     * Gets whether the provided {@code Type} object represents either a collection of type {@link Collection},
-     * {@link List} or {@link Set}, or else an array of elements having the provided type
-     * @param value  {@code Type} object
      * @param sample A routine that tests whether the array/collection element matches the requirement
      * @param strict If set to {@code true}, and {@code value} is a collection type, the {@code value} must be exactly
      *               {@code Collection}, {@code List} or {@code Set}. Otherwise, the value just needs to be assignable
@@ -184,16 +172,16 @@ public class TypeUtil {
      * Retrieves whether the provided {@code Type} represents a parametrized {@code Map} type, and its parameter type
      * corresponds to the given argument
      * @param value  {@code Type} reference that matches a Java class member
-     * @param sample {@code Class} object that the value type of the map must match
+     * @param ofType A non-null {@code Class} object. The value type of the map must be this class or its subtype
      * @return True or false
      */
-    public static boolean isMapOfValueType(Type value, Class<?> sample) {
+    public static boolean isMapOfValueType(Type value, Class<?> ofType) {
         if (!(value instanceof ParameterizedType)
             || !ClassUtils.isAssignable((Class<?>) ((ParameterizedType) value).getRawType(), Map.class)) {
             return false;
         }
         Class<?> componentType = (Class<?>) ((ParameterizedType) value).getActualTypeArguments()[1];
-        return ClassUtils.isAssignable(componentType, sample);
+        return ClassUtils.isAssignable(componentType, ofType);
     }
 
     /* --------------------
@@ -232,8 +220,8 @@ public class TypeUtil {
         }
         Type currentType = value;
         while (currentType != null) {
-            if (currentType instanceof ParameterizedType && ((ParameterizedType) currentType).getActualTypeArguments()[0] != null) {
-                return (Class<?>) ((ParameterizedType) currentType).getActualTypeArguments()[0];
+            if (currentType instanceof ParameterizedType) {
+                return toClass(((ParameterizedType) currentType).getActualTypeArguments()[0]);
             }
             if (!(currentType instanceof Class<?>)) {
                 break;
@@ -241,6 +229,23 @@ public class TypeUtil {
             currentType = ((Class<?>) currentType).getGenericSuperclass();
         }
         return value instanceof Class<?> ? (Class<?>) value : null;
+    }
+
+    /**
+     * Converts a type argument of a generic declaration into a {@code Class} reference
+     * @param value A non-null {@code Type} object
+     * @return A non-null {@code Class} object. For a wildcard or a type variable, the class of the first upper bound is
+     * returned. If no class can be found, {@code Object.class} is returned
+     */
+    private static Class<?> toClass(Type value) {
+        if (value instanceof WildcardType) {
+            return toClass(((WildcardType) value).getUpperBounds()[0]);
+        }
+        if (value instanceof TypeVariable<?>) {
+            return toClass(((TypeVariable<?>) value).getBounds()[0]);
+        }
+        Class<?> rawType = getRawType(value);
+        return rawType != null ? rawType : Object.class;
     }
 
 }
