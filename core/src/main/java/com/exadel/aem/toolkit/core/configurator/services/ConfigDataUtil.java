@@ -33,6 +33,8 @@ import org.apache.sling.api.wrappers.ValueMapDecorator;
 import org.osgi.service.cm.Configuration;
 
 import com.exadel.aem.toolkit.core.configurator.ConfiguratorConstants;
+import com.exadel.aem.toolkit.core.utils.ObjectFactory;
+import com.exadel.aem.toolkit.core.utils.ObjectInspector;
 import com.exadel.aem.toolkit.core.utils.ValueMapUtil;
 
 /**
@@ -64,7 +66,7 @@ class ConfigDataUtil {
             return false;
         }
         Map<String, Object> dictAsMap = toMap(dictionary);
-        map = ValueMapUtil.excludeSystemProperties(map);
+        map = ValueMapUtil.excludeSystemProperties(normalize(map));
         if (dictAsMap.size() < MapUtils.size(map)) {
             return false;
         }
@@ -141,7 +143,7 @@ class ConfigDataUtil {
         Enumeration<String> keys = properties.keys();
         while (keys.hasMoreElements()) {
             String key = keys.nextElement();
-            if (ValueMapUtil.isIgnorable(key) || !filter.test(key)) {
+            if (ValueMapUtil.isIgnorable(key) || isTypeHintKey(key) || !filter.test(key)) {
                 continue;
             }
             result.put(modifier.apply(key), properties.get(key));
@@ -150,7 +152,8 @@ class ConfigDataUtil {
     }
 
     /**
-     * Returns a copy of the provided properties map with the empty-value marker replaced with an empty string
+     * Returns a copy of the provided properties map with the empty-value marker replaced with an empty string and
+     * declared empty multi-value attributes replaced with typed empty arrays
      * @param properties A nullable {@code Map} of source properties; the method returns an empty map for {@code null}
      * @return A non-null map with normalized values
      */
@@ -159,10 +162,29 @@ class ConfigDataUtil {
         if (properties == null) {
             return result;
         }
+        Map<String, String> declaredMultiValues = new HashMap<>();
         for (Map.Entry<String, Object> entry : properties.entrySet()) {
+            String key = entry.getKey();
+            if (key.endsWith(ConfiguratorConstants.SUFFIX_TYPE_HINT)) {
+                if (entry.getValue() instanceof String) {
+                    declaredMultiValues.put(
+                        StringUtils.removeEnd(key, ConfiguratorConstants.SUFFIX_TYPE_HINT),
+                        (String) entry.getValue());
+                }
+                continue;
+            }
             result.put(
-                entry.getKey(),
+                key,
                 ConfiguratorConstants.VALUE_EMPTY.equals(entry.getValue()) ? StringUtils.EMPTY : entry.getValue());
+        }
+        for (Map.Entry<String, String> entry : declaredMultiValues.entrySet()) {
+            if (!ObjectInspector.isEmpty(result.get(entry.getKey()))) {
+                continue;
+            }
+            Object emptyArray = ObjectFactory.newArray(entry.getValue());
+            if (emptyArray != null) {
+                result.put(entry.getKey(), emptyArray);
+            }
         }
         return result;
     }
@@ -180,7 +202,9 @@ class ConfigDataUtil {
         }
         for (Enumeration<String> keys = dictionary.keys(); keys.hasMoreElements();) {
             String key = keys.nextElement();
-            if (EXCLUDED_KEYS.contains(key) || key.endsWith(ConfiguratorConstants.SUFFIX_BACKUP)) {
+            if (EXCLUDED_KEYS.contains(key)
+                || key.endsWith(ConfiguratorConstants.SUFFIX_BACKUP)
+                || isTypeHintKey(key)) {
                 continue;
             }
             Object value = dictionary.get(key);
@@ -234,6 +258,19 @@ class ConfigDataUtil {
      */
     private static boolean isCollection(Object value) {
         return value instanceof List || value.getClass().isArray();
+    }
+
+    /**
+     * Determines whether the specified property name represents a JCR type hint declaration
+     * @param key The property name to check
+     * @return True or false
+     */
+    private static boolean isTypeHintKey(String key) {
+        if (key == null) {
+            return false;
+        }
+        String baseKey = StringUtils.removeEnd(key, ConfiguratorConstants.SUFFIX_BACKUP);
+        return baseKey.endsWith(ConfiguratorConstants.SUFFIX_TYPE_HINT);
     }
 
     /**

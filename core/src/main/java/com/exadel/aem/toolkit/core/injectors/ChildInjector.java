@@ -30,8 +30,9 @@ import org.osgi.service.component.annotations.Reference;
 import com.exadel.aem.toolkit.api.annotations.injectors.Child;
 import com.exadel.aem.toolkit.core.injectors.utils.AdaptationUtil;
 import com.exadel.aem.toolkit.core.injectors.utils.CastUtil;
-import com.exadel.aem.toolkit.core.injectors.utils.InstantiationUtil;
-import com.exadel.aem.toolkit.core.injectors.utils.TypeUtil;
+import com.exadel.aem.toolkit.core.injectors.utils.MultiValueTypeUtil;
+import com.exadel.aem.toolkit.core.utils.ObjectInspector;
+import com.exadel.aem.toolkit.core.utils.ResourceFactory;
 
 /**
  * Provides injecting into a Sling model a child resource or a secondary model that is adapted from a child resource
@@ -88,20 +89,21 @@ public class ChildInjector extends BaseInjector<Child> {
             return Injectable.EMPTY;
         }
 
-        Resource preparedResource = InstantiationUtil.getFilteredResource(
+        Resource preparedResource = ResourceFactory.filter(
             currentResource,
             annotation.prefix(),
             annotation.postfix()
         );
 
-        Class<?> elementType = TypeUtil.getElementType(type);
+        Class<?> elementType = MultiValueTypeUtil.getElementType(type);
         if (elementType == null) {
             elementType = (Class<?>) type;
         }
         if (Resource.class.equals(elementType) || Object.class.equals(elementType)) {
             return CastUtil.toType(preparedResource, type);
         } else if (elementType != null) {
-            if (adaptable instanceof SlingHttpServletRequest && TypeUtil.isSlingRequestAdapter(modelFactory, elementType)) {
+            if (adaptable instanceof SlingHttpServletRequest
+                && ObjectInspector.isSlingAdapter(elementType, modelFactory, SlingHttpServletRequest.class)) {
                 Object adapter = adapterManager.getAdapter(
                     AdaptationUtil.getRequest((SlingHttpServletRequest) adaptable, preparedResource),
                     elementType);

@@ -25,7 +25,7 @@ import org.apache.sling.api.resource.Resource;
 import com.exadel.aem.toolkit.core.CoreConstants;
 import com.exadel.aem.toolkit.core.optionprovider.services.OptionProviderService;
 import com.exadel.aem.toolkit.core.optionprovider.services.impl.PathParameters;
-import com.exadel.aem.toolkit.core.utils.ObjectConversionUtil;
+import com.exadel.aem.toolkit.core.utils.ObjectInspector;
 
 /**
  * Contains methods for resolving provided resource identifiers (representing JCR paths, HTTP endpoints, or class names,
@@ -101,7 +101,7 @@ public class OptionSourceResolvers {
     private static boolean isJson(String value) {
         return StringUtils.startsWith(value, CoreConstants.ARRAY_OPENING)
             && StringUtils.endsWith(value, CoreConstants.ARRAY_CLOSING)
-            && ObjectConversionUtil.isJson(value);
+            && ObjectInspector.isJson(value);
     }
 
     /**

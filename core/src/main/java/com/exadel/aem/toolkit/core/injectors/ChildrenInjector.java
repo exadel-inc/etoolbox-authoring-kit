@@ -40,8 +40,10 @@ import org.osgi.service.component.annotations.Reference;
 import com.exadel.aem.toolkit.api.annotations.injectors.Children;
 import com.exadel.aem.toolkit.core.injectors.utils.AdaptationUtil;
 import com.exadel.aem.toolkit.core.injectors.utils.CastUtil;
-import com.exadel.aem.toolkit.core.injectors.utils.InstantiationUtil;
-import com.exadel.aem.toolkit.core.injectors.utils.TypeUtil;
+import com.exadel.aem.toolkit.core.injectors.utils.MultiValueTypeUtil;
+import com.exadel.aem.toolkit.core.utils.ObjectFactory;
+import com.exadel.aem.toolkit.core.utils.ObjectInspector;
+import com.exadel.aem.toolkit.core.utils.ResourceFactory;
 
 /**
  * Provides injecting into a Sling model a collection of resources or secondary models that are derived from resources
@@ -153,7 +155,7 @@ public class ChildrenInjector extends BaseInjector<Children> {
             return Collections.emptyList();
         }
         return childResources.stream()
-            .map(resource -> InstantiationUtil.getFilteredResource(resource, settingsHolder.prefix(), settingsHolder.postfix()))
+            .map(resource -> ResourceFactory.filter(resource, settingsHolder.prefix(), settingsHolder.postfix()))
             .map(resource -> getAdaptedObject(source, resource, actualType))
             .filter(Objects::nonNull)
             .collect(Collectors.toList());
@@ -171,7 +173,8 @@ public class ChildrenInjector extends BaseInjector<Children> {
         if (Resource.class.equals(type) || Object.class.equals(type)) {
             return childResource;
         }
-        if (source instanceof SlingHttpServletRequest && TypeUtil.isSlingRequestAdapter(modelFactory, type)) {
+        if (source instanceof SlingHttpServletRequest
+            && ObjectInspector.isSlingAdapter(type, modelFactory, SlingHttpServletRequest.class)) {
             return adapterManager.getAdapter(
                 AdaptationUtil.getRequest((SlingHttpServletRequest) source, childResource),
                 type);
@@ -191,7 +194,7 @@ public class ChildrenInjector extends BaseInjector<Children> {
         }
         return Arrays.stream(annotation.filters())
             .filter(cls -> ClassUtils.isAssignable(cls, Predicate.class))
-            .map(InstantiationUtil::getObjectInstance)
+            .map(ObjectFactory::newObject)
             .filter(Objects::nonNull)
             .map(filter -> (Predicate<Resource>) filter)
             .reduce(Predicate::and)
@@ -205,7 +208,7 @@ public class ChildrenInjector extends BaseInjector<Children> {
      * @return True or false
      */
     private static boolean isSupportedCollectionOrElseSingularType(Type value) {
-        if (TypeUtil.isSupportedCollectionOrArray(value, true)) {
+        if (MultiValueTypeUtil.isSupportedCollectionOrArray(value, true)) {
             return true;
         }
         return value instanceof Class<?> && !((Class<?>) value).isArray();
@@ -218,7 +221,7 @@ public class ChildrenInjector extends BaseInjector<Children> {
      * @return A nullable {@code Class} object
      */
     private static Class<?> getElementTypeOrStandaloneType(Type value) {
-        Class<?> result = TypeUtil.getElementType(value);
+        Class<?> result = MultiValueTypeUtil.getElementType(value);
         if (result != null) {
             return result;
         }

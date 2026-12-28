@@ -20,6 +20,7 @@ import java.util.List;
 import org.apache.commons.collections.IteratorUtils;
 import org.apache.sling.api.resource.PersistenceException;
 import org.apache.sling.api.resource.Resource;
+import org.apache.sling.api.resource.ValueMap;
 import org.apache.sling.testing.mock.sling.ResourceResolverType;
 import org.junit.Before;
 import org.junit.Rule;
@@ -129,6 +130,44 @@ public class FieldUtilTest {
         assertTrue(resources.stream().anyMatch(r -> ResourceTypes.HIDDEN.equals(r.getResourceType())
             && ("./data/textField@DefaultValue").equals(r.getValueMap().get(CoreConstants.PN_NAME, String.class))
             && ConfiguratorConstants.VALUE_EMPTY.equals(r.getValueMap().get(CoreConstants.PN_VALUE, String.class))));
+        assertHiddenFieldPresent(resources, "./data/multiValueField@Delete", "true");
+        assertHiddenFieldPresent(resources, "./data/multiValueField$typehint$", "String[]");
+    }
+
+    @Test
+    public void shouldGenerateBooleanArrayField() {
+        AttributeDefinition booleanArrayDefinition = Mockito.mock(AttributeDefinition.class);
+        Mockito.when(booleanArrayDefinition.getID()).thenReturn("booleanArray");
+        Mockito.when(booleanArrayDefinition.getName()).thenReturn("Boolean Array");
+        Mockito.when(booleanArrayDefinition.getType()).thenReturn(AttributeDefinition.BOOLEAN);
+        Mockito.when(booleanArrayDefinition.getCardinality()).thenReturn(Integer.MAX_VALUE);
+        Mockito.when(booleanArrayDefinition.getOptionValues()).thenReturn(null);
+        ConfigAttribute booleanArrayAttribute = new ConfigAttribute(
+            booleanArrayDefinition,
+            new Boolean[]{true, true, false, true});
+        Mockito.when(configDefinition.getAttributes()).thenReturn(Collections.singletonList(booleanArrayAttribute));
+
+        FieldUtil.processRequest(context.request(), configDefinition);
+
+        DataSource dataSource = (DataSource) context.request().getAttribute(DataSource.class.getName());
+        assertNotNull(dataSource);
+        List<Resource> resources = getResources(dataSource);
+        Resource multifield = resources.stream()
+            .filter(res -> ResourceTypes.MULTIFIELD.equals(res.getResourceType()))
+            .findFirst()
+            .orElse(null);
+        assertNotNull(multifield);
+        Resource nestedField = multifield.getChild("field");
+        assertNotNull(nestedField);
+        assertEquals(ResourceTypes.CHECKBOX, nestedField.getResourceType());
+        ValueMap nestedFieldProperties = nestedField.getValueMap();
+        assertEquals("./data/booleanArray", nestedFieldProperties.get(CoreConstants.PN_NAME, String.class));
+        assertEquals("true", nestedFieldProperties.get(CoreConstants.PN_VALUE, String.class));
+        assertEquals("false", nestedFieldProperties.get("uncheckedValue", String.class));
+        assertHiddenFieldPresent(resources, "./data/booleanArray@TypeHint", "Boolean[]");
+        assertHiddenFieldPresent(resources, "./data/booleanArray@IgnoreBlanks", "true");
+        assertHiddenFieldPresent(resources, "./data/booleanArray@Delete", "true");
+        assertHiddenFieldPresent(resources, "./data/booleanArray$typehint$", "Boolean[]");
     }
 
     @Test
@@ -160,8 +199,19 @@ public class FieldUtilTest {
 
 
     @SuppressWarnings("unchecked")
+    private List<Resource> getResources(DataSource dataSource) {
+        return (List<Resource>) IteratorUtils.toList(dataSource.iterator());
+    }
+
+    private void assertHiddenFieldPresent(List<Resource> resources, String name, String value) {
+        boolean present = resources.stream().anyMatch(res -> ResourceTypes.HIDDEN.equals(res.getResourceType())
+            && name.equals(res.getValueMap().get(CoreConstants.PN_NAME, String.class))
+            && value.equals(res.getValueMap().get(CoreConstants.PN_VALUE, String.class)));
+        assertTrue(present);
+    }
+
     private void assertRequiredResourcesPresent(DataSource dataSource) {
-        List<Resource> resources = (List<Resource>) IteratorUtils.toList(dataSource.iterator());
+        List<Resource> resources = getResources(dataSource);
 
         assertEquals(ResourceTypes.HEADING, resources.get(0).getResourceType());
         assertEquals(ResourceTypes.TEXT, resources.get(1).getResourceType());
@@ -172,6 +222,7 @@ public class FieldUtilTest {
             .map(res -> res.getValueMap().get(CoreConstants.PN_NAME, String.class)
                 + "=" + res.getValueMap().get(CoreConstants.PN_VALUE, String.class))
             .filter(str -> !str.contains(CoreConstants.SEPARATOR_AT))
+            .filter(str -> !str.contains(ConfiguratorConstants.SUFFIX_TYPE_HINT))
             .toArray(String[]::new);
         assertArrayEquals(
             new String[]{

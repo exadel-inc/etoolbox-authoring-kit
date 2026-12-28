@@ -33,6 +33,7 @@ import org.apache.commons.lang3.math.NumberUtils;
 
 import com.exadel.aem.toolkit.core.CoreConstants;
 import com.exadel.aem.toolkit.core.injectors.Injectable;
+import com.exadel.aem.toolkit.core.utils.ObjectInspector;
 
 /**
  * Contains utility methods for casting value types involved in Sing injectors processing.
@@ -79,15 +80,15 @@ public class CastUtil {
             return Injectable.EMPTY;
         }
 
-        Class<?> elementType = TypeUtil.getElementType(type);
+        Class<?> elementType = MultiValueTypeUtil.getElementType(type);
         BiFunction<Object, Type, Object> effectiveConverter = converter != null ? converter : CastUtil::toInstanceOfType;
 
-        if (TypeUtil.isArray(type)) {
+        if (MultiValueTypeUtil.isArray(type)) {
             return Injectable.of(toArray(value, elementType, effectiveConverter));
         }
 
-        if (TypeUtil.isSupportedCollection(type, true)) {
-            return Set.class.equals(TypeUtil.getRawType(type))
+        if (MultiValueTypeUtil.isSupportedCollection(type, true)) {
+            return Set.class.equals(ObjectInspector.getRawType(type))
                 ? Injectable.of(toCollection(value, elementType, effectiveConverter, LinkedHashSet::new))
                 : Injectable.of(toCollection(value, elementType, effectiveConverter, ArrayList::new));
         }
@@ -169,7 +170,7 @@ public class CastUtil {
     private static Object extractFirstElement(Object source) {
         if (source.getClass().isArray() && Array.getLength(source) > 0) {
             return Array.get(source, 0);
-        } else if (TypeUtil.isSupportedCollection(source.getClass(), false)
+        } else if (MultiValueTypeUtil.isSupportedCollection(source.getClass(), false)
             && !IterableUtils.isEmpty((Collection<?>) source)) {
             Iterator<?> iterator = ((Collection<?>) source).iterator();
             if (iterator.hasNext()) {
@@ -200,7 +201,7 @@ public class CastUtil {
             }
             return result.toString();
         }
-        if (TypeUtil.isSupportedCollection(value.getClass(), false)) {
+        if (MultiValueTypeUtil.isSupportedCollection(value.getClass(), false)) {
             return StringUtils.join((Collection<?>) value, CoreConstants.SEPARATOR_COMMA);
         }
         return String.valueOf(value);
@@ -218,7 +219,7 @@ public class CastUtil {
      * original one if type casting is not possible or not needed
      */
     private static Injectable toInstanceOfType(Object value, Type type) {
-        if (TypeUtil.isEmpty(value) || value.getClass().equals(type) || type instanceof ParameterizedType) {
+        if (ObjectInspector.isEmpty(value) || value.getClass().equals(type) || type instanceof ParameterizedType) {
             return Injectable.of(value);
         }
         assert type instanceof Class<?>;

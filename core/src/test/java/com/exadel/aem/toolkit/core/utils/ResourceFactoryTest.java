@@ -22,6 +22,7 @@ import java.util.Map;
 import org.apache.commons.collections4.IteratorUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.sling.api.resource.Resource;
+import org.apache.sling.api.resource.ValueMap;
 import org.junit.Rule;
 import org.junit.Test;
 import com.day.cq.commons.jcr.JcrConstants;
@@ -29,7 +30,9 @@ import io.wcm.testing.mock.aem.junit.AemContext;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import com.exadel.aem.toolkit.api.annotations.meta.ResourceTypes;
@@ -55,6 +58,40 @@ public class ResourceFactoryTest {
         assertEquals("acme/components/test", resource.getResourceType());
         assertEquals("Hello", resource.getValueMap().get("title", String.class));
         assertEquals(42, (int) resource.getValueMap().get("count", 0));
+    }
+
+    @Test
+    public void shouldReturnFilteredResource() {
+        Resource filteredChild = ResourceFactory.newResource(context.resourceResolver())
+            .path("prefix_child")
+            .property("key", "filtered")
+            .build();
+        Resource plainChild = ResourceFactory.newResource(context.resourceResolver())
+            .path("plain_child")
+            .property("key", "plain")
+            .build();
+        Resource base = ResourceFactory.newResource(context.resourceResolver())
+            .path("content/test")
+            .property("title", "Original")
+            .property("prefix_title", "Filtered")
+            .child(filteredChild)
+            .child(plainChild)
+            .build();
+
+        assertSame(base, ResourceFactory.filter(base, null, null));
+        assertSame(base, ResourceFactory.filter(base, "", ""));
+
+        Resource filtered = ResourceFactory.filter(base, "prefix_", null);
+        assertNotSame(base, filtered);
+        ValueMap valueMap = filtered.getValueMap();
+        assertEquals(2, valueMap.size());
+        assertEquals("Filtered", valueMap.get("title", String.class));
+
+        List<Resource> children = IteratorUtils.toList(filtered.listChildren());
+        assertEquals(1, children.size());
+        Resource child = children.get(0);
+        assertNotNull(child);
+        assertEquals("prefix_child", child.getName());
     }
 
     @Test

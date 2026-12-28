@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.exadel.aem.toolkit.core.injectors.utils;
+package com.exadel.aem.toolkit.core.utils;
 
 import java.util.HashMap;
 import java.util.Iterator;
@@ -34,8 +34,9 @@ import com.day.cq.commons.jcr.JcrConstants;
 import com.exadel.aem.toolkit.core.CoreConstants;
 
 /**
- * Represents a {@link Resource} properties and children of which are filtered against the provided {@code prefix}
- * and/or {@code postfix}
+ * Decorates a {@link Resource} so that only properties and children whose names match a provided prefix and/or
+ * postfix are exposed. Matching prefix and postfix fragments are removed from exposed property names, and child
+ * lookups complete requested names with the same fragments before delegating to the underlying resource
  */
 class FilteredResourceDecorator extends AbstractResource {
 
@@ -45,12 +46,12 @@ class FilteredResourceDecorator extends AbstractResource {
     private ValueMap filteredValueMap;
 
     /**
-     * Constructs a new {@link FilteredResourceDecorator} instance
-     * @param base    Original resource; must be non-null
-     * @param prefix  Optional prefix value
-     * @param postfix Optional postfix value
+     * Creates a new filtered resource decorator over the provided base resource
+     * @param base    A non-null {@link Resource} whose properties and children are filtered
+     * @param prefix  A nullable prefix that property and child names must start with
+     * @param postfix A nullable postfix that property and child names must end with
      */
-    FilteredResourceDecorator(@Nonnull Resource base, String prefix, String postfix) {
+    FilteredResourceDecorator(@Nonnull Resource base, @Nullable String prefix, @Nullable String postfix) {
         this.base = base;
         this.prefix = prefix;
         this.postfix = postfix;
@@ -88,8 +89,7 @@ class FilteredResourceDecorator extends AbstractResource {
     }
 
     /**
-     * {@inheritDoc} Specific for this implementation, enumerates only the children that have names matched by the given
-     * {@code prefix} and/or {@code postfix}
+     * {@inheritDoc}
      */
     @Nonnull
     @Override
@@ -100,8 +100,7 @@ class FilteredResourceDecorator extends AbstractResource {
     }
 
     /**
-     * {@inheritDoc} Specific for this implementation, enumerates only the children that have names matched by the given
-     * {@code prefix} and/or {@code postfix}
+     * {@inheritDoc}
      */
     @Nonnull
     @Override
@@ -110,8 +109,7 @@ class FilteredResourceDecorator extends AbstractResource {
     }
 
     /**
-     * {@inheritDoc} Specific for the current implementation, attempts to complete the given name with the specified
-     * {@code prefix} and/or {@code postfix}
+     * {@inheritDoc}
      */
     @Nullable
     @Override
@@ -140,8 +138,7 @@ class FilteredResourceDecorator extends AbstractResource {
     }
 
     /**
-     * {@inheritDoc} Specific for the current implementation, returns {@code true} if only there are children having
-     * names matched by the given {@code prefix} and/or {@code postfix}
+     * {@inheritDoc}
      */
     @Override
     public boolean hasChildren() {
@@ -175,8 +172,7 @@ class FilteredResourceDecorator extends AbstractResource {
     }
 
     /**
-     * {@inheritDoc} Specific for the current implementation, exposes only those properties of the resource that match
-     * the given {@code prefix} and/or {@code postfix}
+     * {@inheritDoc}
      */
     @Nonnull
     @Override
@@ -204,10 +200,10 @@ class FilteredResourceDecorator extends AbstractResource {
        --------------- */
 
     /**
-     * Called from {@link FilteredResourceDecorator#getChild(String)} to produce a normalized child address: the one
-     * which has all {@code ..}-s and {@code ./}-s, etc. replaced with actual path elements
-     * @param name String argument as passed to {@link Resource#getChild(String)}
-     * @return A nullable string value
+     * Normalizes the given child name into an absolute resource path when it contains path separators or refers to
+     * the current or parent resource
+     * @param name A non-null child name as passed to {@link Resource#getChild(String)}
+     * @return A non-null normalized child name or absolute resource path
      */
     private String normalizeChildName(String name) {
         if (!StringUtils.contains(name, CoreConstants.SEPARATOR_SLASH)
@@ -221,12 +217,10 @@ class FilteredResourceDecorator extends AbstractResource {
     }
 
     /**
-     * Called from {@link FilteredResourceDecorator#getChild(String)} to inject a possible prefix and/or postfix
-     * specified for the current decorator, into the path (a path chunk) to the child resource. If the {@code name}
-     * argument is a complex (slash-separated) path, the method takes care of prefixing only the chunk of the path that
-     * refers to an immediate child of the current resource
-     * @param name String argument as passed to {@link Resource#getChild(String)}
-     * @return A nullable string value
+     * Injects the configured prefix and/or postfix into the immediate child segment of the given path. If the path is
+     * an absolute path inside the underlying resource, only the segment that refers to an immediate child is completed
+     * @param name A non-null relative or absolute path to resolve
+     * @return A non-null path with the prefix and/or postfix injected where applicable
      */
     private String injectPrefixAndPostfix(String name) {
         if (StringUtils.startsWith(name, base.getPath() + CoreConstants.SEPARATOR_SLASH)) {
@@ -252,13 +246,13 @@ class FilteredResourceDecorator extends AbstractResource {
     }
 
     /**
-     * Based on the given {@link ValueMap}, produces a new {@code ValueMap} containing only keys matched by the given
-     * {@code prefix} and/or {@code postfix}. The prefix and postfix substrings are removed from the keys if the
-     * resulting value map
-     * @param source  The original value map
-     * @param prefix  String value representing an optional prefix
-     * @param postfix String value representing an optional postfix
-     * @return A new {@code ValueMap} instance
+     * Creates a value map containing only the properties matching the provided prefix and/or postfix, with matching
+     * fragments removed from the property names. The {@code jcr:primaryType} property is always retained, and
+     * {@code sling:resourceType} is retained when present in the source map
+     * @param source  A non-null {@link ValueMap} containing the properties to filter
+     * @param prefix  A nullable prefix that property names must start with
+     * @param postfix A nullable postfix that property names must end with
+     * @return A non-null {@code ValueMap} with the filtered properties
      */
     private static ValueMap filter(ValueMap source, String prefix, String postfix) {
         Map<String, Object> result = new HashMap<>();
@@ -281,10 +275,11 @@ class FilteredResourceDecorator extends AbstractResource {
     }
 
     /**
-     * Returns whether the given property name is matched by the provided prefix or postfix
-     * @param property String value representing the property name
-     * @param prefix   String value representing an optional prefix
-     * @param postfix  String value representing an optional postfix
+     * Checks whether the given property or resource name matches the provided prefix and/or postfix. If both the
+     * prefix and the postfix are null or empty, every name matches
+     * @param property A non-null property or resource name to check
+     * @param prefix   A nullable prefix that the name must start with
+     * @param postfix  A nullable postfix that the name must end with
      * @return True or false
      */
     private static boolean isMatchByPrefixOrPostfix(String property, String prefix, String postfix) {
@@ -301,10 +296,10 @@ class FilteredResourceDecorator extends AbstractResource {
     }
 
     /**
-     * Returns whether the given property name is matched by the provided prefix. The possible presence of a namespace
-     * in the property name is taken into account
-     * @param property String value representing the property name
-     * @param prefix   String value representing an optional prefix
+     * Checks whether the given property name matches the provided prefix. A possible namespace prefix in the property
+     * name is ignored when matching
+     * @param property A non-null property name to check
+     * @param prefix   A non-null prefix that the property name must start with
      * @return True or false
      */
     private static boolean isMatchByPrefix(String property, String prefix) {
@@ -317,9 +312,9 @@ class FilteredResourceDecorator extends AbstractResource {
     }
 
     /**
-     * Returns whether the given property name is matched by the provided postfix
-     * @param property String value representing the property name
-     * @param postfix  String value representing an optional postfix
+     * Checks whether the given property name matches the provided postfix
+     * @param property A non-null property name to check
+     * @param postfix  A non-null postfix that the property name must end with
      * @return True or false
      */
     private static boolean isMatchByPostfix(String property, String postfix) {
@@ -327,11 +322,11 @@ class FilteredResourceDecorator extends AbstractResource {
     }
 
     /**
-     * Removes the given prefix and/or postfix from the provided property name if they are present
-     * @param property String value representing the property name
-     * @param prefix   String value representing an optional prefix
-     * @param postfix  String value representing an optional postfix
-     * @return String value
+     * Removes the provided prefix and/or postfix from the given property name when present
+     * @param property A non-null property name to process
+     * @param prefix   A nullable prefix to remove
+     * @param postfix  A nullable postfix to remove
+     * @return A non-null property name without the matching prefix and/or postfix
      */
     private static String clearPrefixOrPostfix(String property, String prefix, String postfix) {
         String result = property;
@@ -345,11 +340,11 @@ class FilteredResourceDecorator extends AbstractResource {
     }
 
     /**
-     * Removes the given prefix from the provided property name. The presence of the possible namespace is taken into
-     * account
-     * @param property String value representing the property name
-     * @param prefix   String value representing an optional prefix
-     * @return String value
+     * Removes the provided prefix from the given property name. A possible namespace prefix in the property name is
+     * preserved
+     * @param property A non-null property name to process
+     * @param prefix   A nullable prefix to remove
+     * @return A non-null property name without the prefix
      */
     private static String clearPrefix(String property, String prefix) {
         if (StringUtils.isEmpty(prefix)) {
@@ -366,10 +361,10 @@ class FilteredResourceDecorator extends AbstractResource {
     }
 
     /**
-     * Removes the given postfix from the provided property name
-     * @param property String value representing the property name
-     * @param postfix  String value representing an optional postfix
-     * @return String value
+     * Removes the provided postfix from the given property name
+     * @param property A non-null property name to process
+     * @param postfix  A nullable postfix to remove
+     * @return A non-null property name without the postfix
      */
     private static String clearPostfix(String property, String postfix) {
         return StringUtils.removeEnd(property, postfix);

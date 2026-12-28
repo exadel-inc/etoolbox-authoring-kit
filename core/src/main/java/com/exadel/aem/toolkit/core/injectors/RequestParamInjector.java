@@ -30,7 +30,7 @@ import org.osgi.service.component.annotations.Component;
 import com.exadel.aem.toolkit.api.annotations.injectors.RequestParam;
 import com.exadel.aem.toolkit.core.injectors.utils.AdaptationUtil;
 import com.exadel.aem.toolkit.core.injectors.utils.CastUtil;
-import com.exadel.aem.toolkit.core.injectors.utils.TypeUtil;
+import com.exadel.aem.toolkit.core.injectors.utils.MultiValueTypeUtil;
 
 /**
  * Provides injecting into a Sling model the value of an HTTP request parameter (multiple parameters) obtained
@@ -92,15 +92,15 @@ public class RequestParamInjector extends DefaultAwareInjector<RequestParam> {
     Injectable getValue(SlingHttpServletRequest request, String name, Type type) {
         if (RequestParameter.class.equals(type) || Object.class.equals(type)) {
             return Injectable.of(request.getRequestParameter(name));
-        } else if (TypeUtil.isArrayOfType(type, RequestParameter.class)) {
+        } else if (MultiValueTypeUtil.isArrayOfType(type, RequestParameter.class)) {
             return Injectable.of(request.getRequestParameters(name));
-        } else if (TypeUtil.isSupportedCollectionOfType(type, RequestParameter.class, false)) {
+        } else if (MultiValueTypeUtil.isSupportedCollectionOfType(type, RequestParameter.class, false)) {
             return CastUtil.toType(request.getRequestParameterList(), type);
         } else if (RequestParameterMap.class.equals(type)) {
             return Injectable.of(request.getRequestParameterMap());
         }
 
-        Class<?> elementType = TypeUtil.getElementType(type);
+        Class<?> elementType = MultiValueTypeUtil.getElementType(type);
         if (ClassUtils.isPrimitiveOrWrapper(elementType) || ClassUtils.isAssignable(elementType, String.class)) {
             return CastUtil.toType(getRequestParameterValues(request, name), type);
         }

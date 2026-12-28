@@ -18,7 +18,6 @@ import java.lang.reflect.Array;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.AbstractSet;
 import java.util.Arrays;
@@ -48,8 +47,9 @@ import com.day.cq.commons.jcr.JcrConstants;
 import com.exadel.aem.toolkit.api.annotations.injectors.EToolboxList;
 import com.exadel.aem.toolkit.core.CoreConstants;
 import com.exadel.aem.toolkit.core.injectors.utils.AdaptationUtil;
-import com.exadel.aem.toolkit.core.injectors.utils.TypeUtil;
+import com.exadel.aem.toolkit.core.injectors.utils.MultiValueTypeUtil;
 import com.exadel.aem.toolkit.core.lists.utils.ListHelper;
+import com.exadel.aem.toolkit.core.utils.ObjectInspector;
 
 /**
  * Provides injecting into a Sling model entries of an EToolbox List obtained via a {@code ResourceResolver} instance
@@ -95,13 +95,13 @@ public class EToolboxListInjector extends BaseInjector<EToolboxList> {
         if (resourceResolver == null) {
             return Injectable.EMPTY;
         }
-        Class<?> rawType = TypeUtil.getRawType(type);
+        Class<?> rawType = ObjectInspector.getRawType(type);
         if (List.class.equals(rawType) || Collection.class.equals(rawType) || Object.class.equals(rawType)) {
             return Injectable.of(getList(resourceResolver, annotation.value(), type));
 
         } else if (Set.class.equals(rawType)) {
             List<?> valueList = getList(resourceResolver, annotation.value(), type);
-            Class<?> listItemType = TypeUtil.getElementType(type);
+            Class<?> listItemType = MultiValueTypeUtil.getElementType(type);
             if (listItemType != null && listItemType.isInterface()) {
                 return Injectable.of(new ProxySet(valueList, listItemType));
             }
@@ -127,9 +127,9 @@ public class EToolboxListInjector extends BaseInjector<EToolboxList> {
      * returned
      */
     private List<?> getList(ResourceResolver resourceResolver, String path, Type type) {
-        return Object.class.equals(type) || TypeUtil.isSupportedCollectionOfType(type, Resource.class, false)
+        return Object.class.equals(type) || MultiValueTypeUtil.isSupportedCollectionOfType(type, Resource.class, false)
             ? ListHelper.getResourceList(resourceResolver, path)
-            : ListHelper.getList(resourceResolver, path, getTypeArgument(type, 0));
+            : ListHelper.getList(resourceResolver, path, MultiValueTypeUtil.getElementType(type));
     }
 
     /**
@@ -162,9 +162,9 @@ public class EToolboxListInjector extends BaseInjector<EToolboxList> {
      * map is returned
      */
     private Map<?, ?> getMapWithoutKeyProperty(ResourceResolver resourceResolver, String path, Type type) {
-        return TypeUtil.isMapOfValueType(type, String.class)
+        return MultiValueTypeUtil.isMapOfValueType(type, String.class)
             ? ListHelper.getMap(resourceResolver, path)
-            : ListHelper.getMap(resourceResolver, path, JcrConstants.JCR_TITLE, getTypeArgument(type, 1));
+            : ListHelper.getMap(resourceResolver, path, JcrConstants.JCR_TITLE, MultiValueTypeUtil.getMapValueType(type));
     }
 
     /**
@@ -181,9 +181,9 @@ public class EToolboxListInjector extends BaseInjector<EToolboxList> {
      */
     private Map<?, ?> getMapWithKeyProperty(ResourceResolver resourceResolver, String path, String keyProperty, Type type) {
 
-        return TypeUtil.isMapOfValueType(type, Resource.class)
+        return MultiValueTypeUtil.isMapOfValueType(type, Resource.class)
             ? ListHelper.getResourceMap(resourceResolver, path, keyProperty)
-            : ListHelper.getMap(resourceResolver, path, keyProperty, getTypeArgument(type, 1));
+            : ListHelper.getMap(resourceResolver, path, keyProperty, MultiValueTypeUtil.getMapValueType(type));
     }
 
     /**
@@ -198,19 +198,9 @@ public class EToolboxListInjector extends BaseInjector<EToolboxList> {
      */
     private Object[] getArray(ResourceResolver resourceResolver, String path, Class<?> type) {
 
-        return TypeUtil.isArrayOfType(type, Resource.class)
+        return MultiValueTypeUtil.isArrayOfType(type, Resource.class)
             ? toArray(ListHelper.getResourceList(resourceResolver, path), type.getComponentType())
             : toArray(ListHelper.getList(resourceResolver, path, type.getComponentType()), type.getComponentType());
-    }
-
-    /**
-     * Retrieves a type argument from the parameterized collection type
-     * @param type  Type of receiving Java class member
-     * @param index The index of the type argument
-     * @return {@code Class} object that matches the type parameter
-     */
-    private Class<?> getTypeArgument(Type type, int index) {
-        return (Class<?>) ((ParameterizedType) type).getActualTypeArguments()[index];
     }
 
     /**

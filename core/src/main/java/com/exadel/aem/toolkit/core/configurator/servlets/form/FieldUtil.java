@@ -179,7 +179,7 @@ class FieldUtil {
         Resource newInput = builder.child(childResource).multi(attribute.isMultiValue()).build();
         collection.add(newInput);
 
-        // Type and "IgnoreBlanks" hints for multifields
+        // Type, "IgnoreBlanks", and "Delete" hints for multifields
         if (attribute.isMultiValue()) {
             collection.add(newHidden(
                 request,
@@ -189,6 +189,14 @@ class FieldUtil {
                 request,
                 NN_DATA_CHILD + attribute.getDefinition().getID() + "@IgnoreBlanks",
                 Boolean.TRUE.toString()));
+            collection.add(newHidden(
+                request,
+                NN_DATA_CHILD + attribute.getDefinition().getID() + "@Delete",
+                Boolean.TRUE.toString()));
+            collection.add(newHidden(
+                request,
+                NN_DATA_CHILD + attribute.getDefinition().getID() + ConfiguratorConstants.SUFFIX_TYPE_HINT,
+                attribute.getJcrType()));
         }
 
         // Empty field hint for text inputs

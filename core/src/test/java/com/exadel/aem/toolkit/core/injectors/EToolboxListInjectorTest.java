@@ -102,6 +102,10 @@ public class EToolboxListInjectorTest {
             expectedList,
             (List<?>) model.getObjectValue(),
             EToolboxListInjectorTest::assertResourcesEqual);
+        ComparisonHelper.assertCollectionsEqual(
+            expectedList,
+            model.getWildcardValue(),
+            EToolboxListInjectorTest::assertResourcesEqual);
     }
 
     @Test
@@ -204,6 +208,14 @@ public class EToolboxListInjectorTest {
         ComparisonHelper.assertCollectionsEqual(
             expected.values(),
             genericActual.values().stream().map(Resource.class::cast).collect(Collectors.toList()),
+            EToolboxListInjectorTest::assertResourcesEqual);
+
+        Map<String, ?> wildcardActual = model.getWildcardValue();
+        assertNotNull(wildcardActual);
+        assertEquals(expected.size(), wildcardActual.size());
+        ComparisonHelper.assertCollectionsEqual(
+            expected.values(),
+            wildcardActual.values().stream().map(Resource.class::cast).collect(Collectors.toList()),
             EToolboxListInjectorTest::assertResourcesEqual);
     }
 

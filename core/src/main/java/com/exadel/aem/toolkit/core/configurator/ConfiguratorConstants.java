@@ -34,6 +34,7 @@ public class ConfiguratorConstants {
 
     public static final String SUFFIX_BACKUP = "$backup$";
     public static final String SUFFIX_SLASH_DATA = CoreConstants.SEPARATOR_SLASH + NN_DATA;
+    public static final String SUFFIX_TYPE_HINT = "$typehint$";
 
     public static final String VALUE_EMPTY = "__empty__";
 

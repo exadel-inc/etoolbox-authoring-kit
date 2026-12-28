@@ -100,26 +100,36 @@ class ValueUtil {
 
     /**
      * Converts a source object into an array of objects. If the source is a {@code List} or an array, all non-empty
-     * items are returned; otherwise, an array containing the source itself is returned
+     * items are returned, and an empty list or array produces an empty array; otherwise, an array containing the
+     * source itself is returned
      * @param source The source object
-     * @return The array of objects; or null if the source is empty or contains no non-empty items
+     * @return A nullable array of objects; an empty array for an empty list or array
      */
     private static Object[] toArray(Object source) {
-        if (isEmpty(source)) {
+        if (source == null) {
             return null;
         }
         if (source instanceof List<?>) {
-            Object[] result = CollectionUtils.sizeIsEmpty(source)
-                ? null
-                : ((List<?>) source).stream().filter(item -> !isEmpty(item)).toArray(Object[]::new);
+            List<?> values = (List<?>) source;
+            if (values.isEmpty()) {
+                return new Object[0];
+            }
+            Object[] result = values.stream().filter(item -> !isEmpty(item)).toArray(Object[]::new);
             return ArrayUtils.isEmpty(result) ? null : result;
         }
         if (source.getClass().isArray()) {
-            Object[] result = IntStream.range(0, Array.getLength(source))
+            int length = Array.getLength(source);
+            if (length == 0) {
+                return new Object[0];
+            }
+            Object[] result = IntStream.range(0, length)
                 .mapToObj(index -> Array.get(source, index))
                 .filter(item -> !isEmpty(item))
                 .toArray(Object[]::new);
             return ArrayUtils.isEmpty(result) ? null : result;
+        }
+        if (isEmpty(source)) {
+            return null;
         }
         return new Object[] {source};
     }

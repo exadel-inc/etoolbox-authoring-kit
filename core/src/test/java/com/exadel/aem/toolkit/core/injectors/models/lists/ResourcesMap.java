@@ -40,6 +40,9 @@ public class ResourcesMap extends RequestAdapterBase<Map<String, Resource>> {
     @EToolboxList(EToolboxListInjectorTest.SIMPLE_LIST_PATH)
     private Map<Object, Object> genericValue;
 
+    @EToolboxList(EToolboxListInjectorTest.SIMPLE_LIST_PATH)
+    private Map<String, ?> wildcardValue;
+
     @Self
     private Supplier supplier;
 
@@ -62,6 +65,11 @@ public class ResourcesMap extends RequestAdapterBase<Map<String, Resource>> {
     @Nullable
     public Map<Object, Object> getGenericValue() {
         return genericValue;
+    }
+
+    @Nullable
+    public Map<String, ?> getWildcardValue() {
+        return wildcardValue;
     }
 
     @Override
