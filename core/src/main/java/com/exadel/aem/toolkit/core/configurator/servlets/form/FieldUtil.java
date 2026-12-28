@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -151,6 +152,7 @@ class FieldUtil {
             builder.property(CoreConstants.PN_VALUE, Boolean.TRUE.toString());
             builder.property("uncheckedValue", Boolean.FALSE.toString());
         } else if (ResourceTypes.SELECT.equals(resourceType) && ArrayUtils.isNotEmpty(attribute.getDefinition().getOptionValues())) {
+            String selectPath = attribute.isMultiValue() ? builder.getPath() + "/field" : builder.getPath();
             List<Resource> options = new ArrayList<>();
             for (int i = 0; i < attribute.getDefinition().getOptionValues().length; i++) {
                 String value = attribute.getDefinition().getOptionValues()[i];
@@ -162,14 +164,14 @@ class FieldUtil {
                 optionProperties.put(CoreConstants.PN_VALUE, value);
                 Resource option = new ValueMapResource(
                     request.getResourceResolver(),
-                    builder.getPath() + "/items/" + value.toLowerCase(),
+                    selectPath + "/items/" + value.toLowerCase(Locale.ROOT),
                     JcrConstants.NT_UNSTRUCTURED,
                     new ValueMapDecorator(optionProperties));
                 options.add(option);
             }
             childResource = new ValueMapResource(
                 request.getResourceResolver(),
-                builder.getPath() + "/items",
+                selectPath + "/items",
                 JcrConstants.NT_UNSTRUCTURED,
                 null,
                 options);

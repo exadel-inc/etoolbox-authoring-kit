@@ -16,6 +16,7 @@ package com.exadel.aem.toolkit.core.configurator.servlets.form;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 import org.apache.commons.collections.IteratorUtils;
 import org.apache.sling.api.resource.PersistenceException;
@@ -113,8 +114,26 @@ public class FieldUtilTest {
     @Test
     @SuppressWarnings("unchecked")
     public void shouldHandleAttributes() {
+        AttributeDefinition multiSelectDefinition = Mockito.mock(AttributeDefinition.class);
+        Mockito.when(multiSelectDefinition.getID()).thenReturn("multiSelectField");
+        Mockito.when(multiSelectDefinition.getName()).thenReturn("Multi Select Field");
+        Mockito.when(multiSelectDefinition.getType()).thenReturn(AttributeDefinition.STRING);
+        Mockito.when(multiSelectDefinition.getCardinality()).thenReturn(Integer.MAX_VALUE);
+        Mockito.when(multiSelectDefinition.getOptionValues())
+            .thenReturn(new String[]{"option1", "option2", "option3"});
+        Mockito.when(multiSelectDefinition.getOptionLabels())
+            .thenReturn(new String[]{"Option 1", "Option 2", "Option 3"});
+        ConfigAttribute multiSelectAttribute = new ConfigAttribute(
+            multiSelectDefinition,
+            new String[]{"option1", "option2"});
+
         Mockito.when(configDefinition.getAttributes())
-            .thenReturn(Arrays.asList(textAttribute, checkboxAttribute, selectAttribute, multiValueAttribute));
+            .thenReturn(Arrays.asList(
+                textAttribute,
+                checkboxAttribute,
+                selectAttribute,
+                multiValueAttribute,
+                multiSelectAttribute));
 
         FieldUtil.processRequest(context.request(), configDefinition);
 
@@ -132,6 +151,25 @@ public class FieldUtilTest {
             && ConfiguratorConstants.VALUE_EMPTY.equals(r.getValueMap().get(CoreConstants.PN_VALUE, String.class))));
         assertHiddenFieldPresent(resources, "./data/multiValueField@Delete", "true");
         assertHiddenFieldPresent(resources, "./data/multiValueField$typehint$", "String[]");
+
+        Resource singleSelect = resources.stream()
+            .filter(r -> ResourceTypes.SELECT.equals(r.getResourceType()))
+            .filter(r -> "./data/selectField".equals(r.getValueMap().get(CoreConstants.PN_NAME, String.class)))
+            .findFirst()
+            .orElse(null);
+        assertNotNull(singleSelect);
+        assertSelectOptions(singleSelect);
+
+        Resource multiSelect = resources.stream()
+            .filter(r -> ResourceTypes.MULTIFIELD.equals(r.getResourceType()))
+            .map(r -> r.getChild("field"))
+            .filter(Objects::nonNull)
+            .filter(r -> "./data/multiSelectField".equals(r.getValueMap().get(CoreConstants.PN_NAME, String.class)))
+            .findFirst()
+            .orElse(null);
+        assertNotNull(multiSelect);
+        assertEquals(ResourceTypes.SELECT, multiSelect.getResourceType());
+        assertSelectOptions(multiSelect);
     }
 
     @Test
@@ -201,6 +239,22 @@ public class FieldUtilTest {
     @SuppressWarnings("unchecked")
     private List<Resource> getResources(DataSource dataSource) {
         return (List<Resource>) IteratorUtils.toList(dataSource.iterator());
+    }
+
+    private void assertSelectOptions(Resource select) {
+        Resource items = select.getChild("items");
+        assertNotNull(items);
+        for (int i = 1; i <= 3; i++) {
+            String value = "option" + i;
+            Resource option = items.getChild(value);
+            assertNotNull(option);
+            ValueMap optionProperties = option.getValueMap();
+            assertEquals("Option " + i, optionProperties.get(CoreConstants.PN_TEXT, String.class));
+            assertEquals(value, optionProperties.get(CoreConstants.PN_VALUE, String.class));
+            assertEquals(
+                select.getPath() + "/items/" + value,
+                option.getPath());
+        }
     }
 
     private void assertHiddenFieldPresent(List<Resource> resources, String name, String value) {
