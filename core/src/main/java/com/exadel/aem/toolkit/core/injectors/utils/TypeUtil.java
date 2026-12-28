@@ -190,7 +190,8 @@ public class TypeUtil {
 
     /**
      * Retrieves the {@code Class<?>} object that represents either the parameter type of supported collection or the
-     * array type. If the passed {@code type} cannot be treated as either array or collection, {@code null} is returned
+     * array type. If the passed {@code value} cannot be treated as either array or collection, {@code null} is returned.
+     * If the element type is not declared, {@code Object.class} is returned
      * @param value {@code Type} reference that matches a Java class member
      * @return A nullable {@code Class} object
      */
@@ -201,17 +202,8 @@ public class TypeUtil {
         if (!isSupportedCollection(value, false)) {
             return null;
         }
-        Type currentType = value;
-        while (currentType != null) {
-            if (currentType instanceof ParameterizedType) {
-                return toClass(((ParameterizedType) currentType).getActualTypeArguments()[0]);
-            }
-            if (!(currentType instanceof Class<?>)) {
-                break;
-            }
-            currentType = ((Class<?>) currentType).getGenericSuperclass();
-        }
-        return value instanceof Class<?> ? (Class<?>) value : null;
+        Type elementType = TypeUtils.getTypeArguments(value, Collection.class).get(Collection.class.getTypeParameters()[0]);
+        return toClass(elementType);
     }
 
     /**

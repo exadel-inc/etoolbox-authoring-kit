@@ -111,6 +111,7 @@ public class RequestSuffixInjectorTest extends RequestPropertyInjectorTestBase {
             Type listType = TypeUtils.parameterize(List.class, elementType);
             assertEquals(Collections.singletonList(DEFAULT_SUFFIX), getInjectedValue(listType));
         }
+        assertEquals(Collections.singletonList(DEFAULT_SUFFIX), getInjectedValue(List.class));
     }
 
     @Test
