@@ -18,7 +18,6 @@ import java.lang.reflect.Array;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.AbstractSet;
 import java.util.Arrays;
@@ -129,7 +128,7 @@ public class EToolboxListInjector extends BaseInjector<EToolboxList> {
     private List<?> getList(ResourceResolver resourceResolver, String path, Type type) {
         return Object.class.equals(type) || TypeUtil.isSupportedCollectionOfType(type, Resource.class, false)
             ? ListHelper.getResourceList(resourceResolver, path)
-            : ListHelper.getList(resourceResolver, path, getTypeArgument(type, 0));
+            : ListHelper.getList(resourceResolver, path, TypeUtil.getElementType(type));
     }
 
     /**
@@ -164,7 +163,7 @@ public class EToolboxListInjector extends BaseInjector<EToolboxList> {
     private Map<?, ?> getMapWithoutKeyProperty(ResourceResolver resourceResolver, String path, Type type) {
         return TypeUtil.isMapOfValueType(type, String.class)
             ? ListHelper.getMap(resourceResolver, path)
-            : ListHelper.getMap(resourceResolver, path, JcrConstants.JCR_TITLE, getTypeArgument(type, 1));
+            : ListHelper.getMap(resourceResolver, path, JcrConstants.JCR_TITLE, TypeUtil.getMapValueType(type));
     }
 
     /**
@@ -183,7 +182,7 @@ public class EToolboxListInjector extends BaseInjector<EToolboxList> {
 
         return TypeUtil.isMapOfValueType(type, Resource.class)
             ? ListHelper.getResourceMap(resourceResolver, path, keyProperty)
-            : ListHelper.getMap(resourceResolver, path, keyProperty, getTypeArgument(type, 1));
+            : ListHelper.getMap(resourceResolver, path, keyProperty, TypeUtil.getMapValueType(type));
     }
 
     /**
@@ -201,16 +200,6 @@ public class EToolboxListInjector extends BaseInjector<EToolboxList> {
         return TypeUtil.isArrayOfType(type, Resource.class)
             ? toArray(ListHelper.getResourceList(resourceResolver, path), type.getComponentType())
             : toArray(ListHelper.getList(resourceResolver, path, type.getComponentType()), type.getComponentType());
-    }
-
-    /**
-     * Retrieves a type argument from the parameterized collection type
-     * @param type  Type of receiving Java class member
-     * @param index The index of the type argument
-     * @return {@code Class} object that matches the type parameter
-     */
-    private Class<?> getTypeArgument(Type type, int index) {
-        return (Class<?>) ((ParameterizedType) type).getActualTypeArguments()[index];
     }
 
     /**

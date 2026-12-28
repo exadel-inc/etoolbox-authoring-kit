@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 import org.apache.commons.lang3.ClassUtils;
+import org.apache.commons.lang3.reflect.TypeUtils;
 
 /**
  * Contains utility methods for validating types of entities involved in Sing injectors processing.
@@ -176,34 +177,16 @@ public class TypeUtil {
      * @return True or false
      */
     public static boolean isMapOfValueType(Type value, Class<?> ofType) {
-        if (!(value instanceof ParameterizedType)
-            || !ClassUtils.isAssignable((Class<?>) ((ParameterizedType) value).getRawType(), Map.class)) {
+        if (!(value instanceof ParameterizedType)) {
             return false;
         }
-        Class<?> componentType = (Class<?>) ((ParameterizedType) value).getActualTypeArguments()[1];
-        return ClassUtils.isAssignable(componentType, ofType);
+        Class<?> valueType = getMapValueType(value);
+        return valueType != null && ClassUtils.isAssignable(valueType, ofType);
     }
 
     /* --------------------
        Extracting type info
        -------------------- */
-
-    /**
-     * Retrieves the {@code Class} reference that signifies the "raw" part of a parametrized type entity. E.g., for the
-     * {@code List<String>} type, the {@code List} is returned. If the given value is not a parametrized one, the type
-     * itself is returned
-     * @param value {@code Type} reference that matches a Java class member
-     * @return A nullable {@code Class} object. {@code Null} is returned if casting the type to {@code Class} is not
-     * possible (e.g., an empty value is provided)
-     */
-    public static Class<?> getRawType(Type value) {
-        if (value instanceof ParameterizedType) {
-            return (Class<?>) ((ParameterizedType) value).getRawType();
-        } else if (value instanceof Class<?>) {
-            return (Class<?>) value;
-        }
-        return null;
-    }
 
     /**
      * Retrieves the {@code Class<?>} object that represents either the parameter type of supported collection or the
@@ -232,8 +215,43 @@ public class TypeUtil {
     }
 
     /**
+     * Retrieves the {@code Class} object that represents the value type of a map
+     * @param value A nullable {@code Type} object
+     * @return A nullable {@code Class} object. {@code null} is returned if the type is not a map
+     */
+    public static Class<?> getMapValueType(Type value) {
+        Class<?> rawType = getRawType(value);
+        if (rawType == null || !ClassUtils.isAssignable(rawType, Map.class)) {
+            return null;
+        }
+        Type valueType = TypeUtils.getTypeArguments(value, Map.class).get(Map.class.getTypeParameters()[1]);
+        return toClass(valueType);
+    }
+
+    /**
+     * Retrieves the {@code Class} reference that signifies the "raw" part of a parametrized type entity. E.g., for the
+     * {@code List<String>} type, the {@code List} is returned. If the given value is not a parametrized one, the type
+     * itself is returned
+     * @param value {@code Type} reference that matches a Java class member
+     * @return A nullable {@code Class} object. {@code Null} is returned if casting the type to {@code Class} is not
+     * possible (e.g., an empty value is provided)
+     */
+    public static Class<?> getRawType(Type value) {
+        if (value instanceof ParameterizedType) {
+            return (Class<?>) ((ParameterizedType) value).getRawType();
+        } else if (value instanceof Class<?>) {
+            return (Class<?>) value;
+        }
+        return null;
+    }
+
+    /* ---------------
+       Service methods
+       --------------- */
+
+    /**
      * Converts a type argument of a generic declaration into a {@code Class} reference
-     * @param value A non-null {@code Type} object
+     * @param value A nullable {@code Type} object
      * @return A non-null {@code Class} object. For a wildcard or a type variable, the class of the first upper bound is
      * returned. If no class can be found, {@code Object.class} is returned
      */
