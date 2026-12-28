@@ -35,7 +35,7 @@ import org.osgi.service.component.annotations.Component;
 import com.exadel.aem.toolkit.api.annotations.injectors.EnumValue;
 import com.exadel.aem.toolkit.core.injectors.utils.AdaptationUtil;
 import com.exadel.aem.toolkit.core.injectors.utils.CastUtil;
-import com.exadel.aem.toolkit.core.injectors.utils.TypeUtil;
+import com.exadel.aem.toolkit.core.injectors.utils.MultiValueTypeUtil;
 
 /**
  * Provides injecting into a Sling model values of an {@link Enum}
@@ -90,8 +90,8 @@ public class EnumValueInjector extends DefaultAwareInjector<EnumValue> {
      */
     Object getValue(Object adaptable, String name, String valueMember, Type type) {
         Class<?> componentType = null;
-        if (TypeUtil.isSupportedCollectionOrArrayOfType(type, Class::isEnum, true)) {
-            componentType = TypeUtil.getElementType(type);
+        if (MultiValueTypeUtil.isSupportedCollectionOrArrayOfType(type, Class::isEnum, true)) {
+            componentType = MultiValueTypeUtil.getElementType(type);
         } else if (type instanceof Class && ((Class<?>) type).isEnum()) {
             componentType = (Class<?>) type;
         } else if (Object.class.equals(type)) {

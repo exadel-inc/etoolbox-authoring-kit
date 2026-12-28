@@ -15,6 +15,8 @@ package com.exadel.aem.toolkit.core.utils;
 
 import java.io.IOException;
 import java.lang.reflect.Array;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
 import java.util.Map;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -29,7 +31,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * Contains utility methods for retrieving generic characteristics of objects
+ * Contains utility methods for retrieving generic characteristics of objects and types
  * <p><u>Note</u>: This class is not a part of the public API and is subject to change. Do not use it in your own
  * code</p>
  */
@@ -43,6 +45,24 @@ public class ObjectInspector {
      * Default (instantiation-restricting) constructor
      */
     private ObjectInspector() {
+    }
+
+    /**
+     * Retrieves the {@code Class} reference that signifies the "raw" part of a parametrized type entity. E.g., for the
+     * {@code List<String>} type, the {@code List} is returned. If the given value is not a parametrized one, the type
+     * itself is returned
+     * @param value A nullable {@code Type} reference that matches a Java class member
+     * @return A nullable {@code Class} object. {@code null} is returned if casting the type to {@code Class} is not
+     * possible (e.g., an empty value is provided)
+     */
+    @Nullable
+    public static Class<?> getRawType(@Nullable Type value) {
+        if (value instanceof ParameterizedType) {
+            return (Class<?>) ((ParameterizedType) value).getRawType();
+        } else if (value instanceof Class<?>) {
+            return (Class<?>) value;
+        }
+        return null;
     }
 
     /**

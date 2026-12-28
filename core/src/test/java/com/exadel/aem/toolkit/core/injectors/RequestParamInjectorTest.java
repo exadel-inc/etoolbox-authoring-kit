@@ -29,7 +29,7 @@ import static org.junit.Assert.assertTrue;
 import com.exadel.aem.toolkit.core.CoreConstants;
 import com.exadel.aem.toolkit.core.injectors.models.RequestAdapterBase;
 import com.exadel.aem.toolkit.core.injectors.models.requestproperty.RequestParams;
-import com.exadel.aem.toolkit.core.injectors.utils.TypeUtil;
+import com.exadel.aem.toolkit.core.injectors.utils.MultiValueTypeUtil;
 
 public class RequestParamInjectorTest extends RequestPropertyInjectorTestBase {
 
@@ -52,7 +52,7 @@ public class RequestParamInjectorTest extends RequestPropertyInjectorTestBase {
             for (int i = 0; i < Array.getLength(payload); i++) {
                 request.addRequestParameter(CoreConstants.PN_VALUE, Array.get(payload, i).toString());
             }
-        } else if (TypeUtil.isSupportedCollection(payload.getClass(), false)) {
+        } else if (MultiValueTypeUtil.isSupportedCollection(payload.getClass(), false)) {
             for (Object next : (Collection<?>) payload) {
                 request.addRequestParameter(CoreConstants.PN_VALUE, next.toString());
             }
@@ -276,7 +276,7 @@ public class RequestParamInjectorTest extends RequestPropertyInjectorTestBase {
         if (arrayOrCollection.getClass().isArray() && Array.getLength(arrayOrCollection) > 0) {
             return Array.get(arrayOrCollection, 0);
         }
-        if (TypeUtil.isSupportedCollection(arrayOrCollection.getClass(), false)
+        if (MultiValueTypeUtil.isSupportedCollection(arrayOrCollection.getClass(), false)
             && !IterableUtils.isEmpty((Collection<?>) arrayOrCollection)) {
             return IterableUtils.get((Collection<?>) arrayOrCollection, 0);
         }

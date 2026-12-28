@@ -24,7 +24,7 @@ import static org.junit.Assert.assertNotNull;
 import com.exadel.aem.toolkit.core.CoreConstants;
 import com.exadel.aem.toolkit.core.injectors.models.RequestAdapterBase;
 import com.exadel.aem.toolkit.core.injectors.models.requestproperty.Strings;
-import com.exadel.aem.toolkit.core.injectors.utils.TypeUtil;
+import com.exadel.aem.toolkit.core.injectors.utils.MultiValueTypeUtil;
 
 public class RequestSelectorsInjectorTest extends RequestPropertyInjectorTestBase {
 
@@ -221,7 +221,7 @@ public class RequestSelectorsInjectorTest extends RequestPropertyInjectorTestBas
         String result = value.toString();
         if (value.getClass().isArray()) {
             result =  ArrayUtils.toString(value);
-        } else if (TypeUtil.isSupportedCollection(value.getClass(), false)) {
+        } else if (MultiValueTypeUtil.isSupportedCollection(value.getClass(), false)) {
             result = StringUtils.join((Iterable<?>) value, CoreConstants.SEPARATOR_COMMA);
         }
         return StringUtils.strip(result, ARRAY_BRACKETS)

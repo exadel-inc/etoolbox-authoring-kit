@@ -40,7 +40,7 @@ import org.osgi.service.component.annotations.Reference;
 import com.exadel.aem.toolkit.api.annotations.injectors.Children;
 import com.exadel.aem.toolkit.core.injectors.utils.AdaptationUtil;
 import com.exadel.aem.toolkit.core.injectors.utils.CastUtil;
-import com.exadel.aem.toolkit.core.injectors.utils.TypeUtil;
+import com.exadel.aem.toolkit.core.injectors.utils.MultiValueTypeUtil;
 import com.exadel.aem.toolkit.core.utils.ObjectFactory;
 import com.exadel.aem.toolkit.core.utils.ObjectInspector;
 import com.exadel.aem.toolkit.core.utils.ResourceFactory;
@@ -208,7 +208,7 @@ public class ChildrenInjector extends BaseInjector<Children> {
      * @return True or false
      */
     private static boolean isSupportedCollectionOrElseSingularType(Type value) {
-        if (TypeUtil.isSupportedCollectionOrArray(value, true)) {
+        if (MultiValueTypeUtil.isSupportedCollectionOrArray(value, true)) {
             return true;
         }
         return value instanceof Class<?> && !((Class<?>) value).isArray();
@@ -221,7 +221,7 @@ public class ChildrenInjector extends BaseInjector<Children> {
      * @return A nullable {@code Class} object
      */
     private static Class<?> getElementTypeOrStandaloneType(Type value) {
-        Class<?> result = TypeUtil.getElementType(value);
+        Class<?> result = MultiValueTypeUtil.getElementType(value);
         if (result != null) {
             return result;
         }

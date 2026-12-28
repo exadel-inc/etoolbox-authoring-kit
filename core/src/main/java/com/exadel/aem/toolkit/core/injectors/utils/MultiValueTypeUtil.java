@@ -27,17 +27,20 @@ import javax.annotation.Nullable;
 import org.apache.commons.lang3.ClassUtils;
 import org.apache.commons.lang3.reflect.TypeUtils;
 
+import com.exadel.aem.toolkit.core.utils.ObjectInspector;
+
 /**
- * Contains utility methods for validating types of entities involved in Sling injectors processing.
+ * Contains utility methods for validating and resolving types of arrays, collections, and maps involved in Sling
+ * injectors processing.
  * <p><u>Note</u>: This class is not a part of the public API and is subject to change. Do not use it in your own
  * code</p>
  */
-public class TypeUtil {
+public class MultiValueTypeUtil {
 
     /**
      * Default (instantiation-restricting) constructor
      */
-    private TypeUtil() {
+    private MultiValueTypeUtil() {
     }
 
     /* ----------------------
@@ -93,7 +96,7 @@ public class TypeUtil {
         if (!(value instanceof Class<?>) && !(value instanceof ParameterizedType)) {
             return false;
         }
-        Class<?> effectiveClass = getRawType(value);
+        Class<?> effectiveClass = ObjectInspector.getRawType(value);
         if (strict) {
             return Collection.class.equals(effectiveClass)
                 || List.class.equals(effectiveClass)
@@ -217,30 +220,12 @@ public class TypeUtil {
      */
     @Nullable
     public static Class<?> getMapValueType(Type value) {
-        Class<?> rawType = getRawType(value);
+        Class<?> rawType = ObjectInspector.getRawType(value);
         if (rawType == null || !ClassUtils.isAssignable(rawType, Map.class)) {
             return null;
         }
         Type valueType = TypeUtils.getTypeArguments(value, Map.class).get(Map.class.getTypeParameters()[1]);
         return toClass(valueType);
-    }
-
-    /**
-     * Retrieves the {@code Class} reference that signifies the "raw" part of a parametrized type entity. E.g., for the
-     * {@code List<String>} type, the {@code List} is returned. If the given value is not a parametrized one, the type
-     * itself is returned
-     * @param value {@code Type} reference that matches a Java class member
-     * @return A nullable {@code Class} object. {@code null} is returned if casting the type to {@code Class} is not
-     * possible (e.g., an empty value is provided)
-     */
-    @Nullable
-    public static Class<?> getRawType(Type value) {
-        if (value instanceof ParameterizedType) {
-            return (Class<?>) ((ParameterizedType) value).getRawType();
-        } else if (value instanceof Class<?>) {
-            return (Class<?>) value;
-        }
-        return null;
     }
 
     /* ---------------
@@ -260,7 +245,7 @@ public class TypeUtil {
         if (value instanceof TypeVariable<?>) {
             return toClass(((TypeVariable<?>) value).getBounds()[0]);
         }
-        Class<?> rawType = getRawType(value);
+        Class<?> rawType = ObjectInspector.getRawType(value);
         return rawType != null ? rawType : Object.class;
     }
 

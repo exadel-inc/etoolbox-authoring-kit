@@ -29,7 +29,7 @@ import org.osgi.service.component.annotations.Component;
 import com.exadel.aem.toolkit.api.annotations.injectors.RequestSuffix;
 import com.exadel.aem.toolkit.core.injectors.utils.AdaptationUtil;
 import com.exadel.aem.toolkit.core.injectors.utils.CastUtil;
-import com.exadel.aem.toolkit.core.injectors.utils.TypeUtil;
+import com.exadel.aem.toolkit.core.injectors.utils.MultiValueTypeUtil;
 
 /**
  * Provides injecting into a Sling model the value of the {@code suffix} or {@code suffixResource} properties of the
@@ -89,7 +89,7 @@ public class RequestSuffixInjector extends DefaultAwareInjector<RequestSuffix> {
      */
     Object getValue(SlingHttpServletRequest request, Type type) {
         if (Resource.class.equals(type)
-            || (!Object.class.equals(TypeUtil.getElementType(type))
+            || (!Object.class.equals(MultiValueTypeUtil.getElementType(type))
                 && isCollectionOrArrayAccepting(type, Resource.class))) {
             Resource suffixResource = request.getRequestPathInfo().getSuffixResource();
             return CastUtil.toType(suffixResource, type);
@@ -111,7 +111,7 @@ public class RequestSuffixInjector extends DefaultAwareInjector<RequestSuffix> {
      * @return True or false
      */
     private static boolean isCollectionOrArrayAccepting(Type type, Class<?> valueType) {
-        return TypeUtil.isSupportedCollectionOrArrayOfType(
+        return MultiValueTypeUtil.isSupportedCollectionOrArrayOfType(
             type,
             elementType -> ClassUtils.isAssignable(valueType, elementType),
             true);

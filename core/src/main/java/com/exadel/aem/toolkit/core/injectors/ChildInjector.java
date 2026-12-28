@@ -30,7 +30,7 @@ import org.osgi.service.component.annotations.Reference;
 import com.exadel.aem.toolkit.api.annotations.injectors.Child;
 import com.exadel.aem.toolkit.core.injectors.utils.AdaptationUtil;
 import com.exadel.aem.toolkit.core.injectors.utils.CastUtil;
-import com.exadel.aem.toolkit.core.injectors.utils.TypeUtil;
+import com.exadel.aem.toolkit.core.injectors.utils.MultiValueTypeUtil;
 import com.exadel.aem.toolkit.core.utils.ObjectInspector;
 import com.exadel.aem.toolkit.core.utils.ResourceFactory;
 
@@ -95,7 +95,7 @@ public class ChildInjector extends BaseInjector<Child> {
             annotation.postfix()
         );
 
-        Class<?> elementType = TypeUtil.getElementType(type);
+        Class<?> elementType = MultiValueTypeUtil.getElementType(type);
         if (elementType == null) {
             elementType = (Class<?>) type;
         }

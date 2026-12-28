@@ -14,14 +14,18 @@
 package com.exadel.aem.toolkit.core.utils;
 
 import java.util.Collections;
+import java.util.List;
 
+import org.apache.commons.lang3.reflect.TypeUtils;
 import org.apache.sling.api.SlingHttpServletRequest;
 import org.apache.sling.api.resource.Resource;
 import org.apache.sling.models.annotations.Model;
 import org.apache.sling.models.factory.ModelFactory;
 import org.junit.Test;
 import org.mockito.Mockito;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class ObjectInspectorTest {
@@ -55,6 +59,14 @@ public class ObjectInspectorTest {
         assertFalse(ObjectInspector.isJson(null));
         assertFalse(ObjectInspector.isJson(""));
         assertFalse(ObjectInspector.isJson("   "));
+    }
+
+    @Test
+    public void shouldResolveRawType() {
+        assertEquals(List.class, ObjectInspector.getRawType(TypeUtils.parameterize(List.class, String.class)));
+        assertEquals(String.class, ObjectInspector.getRawType(String.class));
+        assertNull(ObjectInspector.getRawType(TypeUtils.wildcardType().build()));
+        assertNull(ObjectInspector.getRawType(null));
     }
 
     @Test
