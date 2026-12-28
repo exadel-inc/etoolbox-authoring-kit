@@ -255,7 +255,7 @@ constructor, use the notation like `(@RequestSelectors @Named String argument)` 
 
 ## Injector for request suffix
 
-The `@RequestSuffix` is used to inject a Sling request suffix. If the annotated member is of type *String* or *Object*, the string value of suffix is injected. If the annotated member is of type *Resource*, the injector will inject the corresponding JCR resource.
+The `@RequestSuffix` is used to inject a Sling request suffix. If the annotated member is of type *String* or *Object*, or is an array, `List`, `Set`, or `Collection` of one of these types, the string value of suffix is injected. If the annotated member is of type *Resource*, or is an array, `List`, `Set`, or `Collection` of *Resource*, the injector will inject the corresponding JCR resource.
 
 Note: this annotation can be used with either a field, a method, or a constructor argument. When using with a
 constructor, write it like `(@RequestSuffix @Named String argument)` and annotate the constructor itself with `@Inject`.

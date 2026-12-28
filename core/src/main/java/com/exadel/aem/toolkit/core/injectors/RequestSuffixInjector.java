@@ -18,6 +18,7 @@ import java.lang.reflect.Type;
 import java.util.Arrays;
 import javax.annotation.Nonnull;
 
+import org.apache.commons.lang3.ClassUtils;
 import org.apache.sling.api.SlingHttpServletRequest;
 import org.apache.sling.api.resource.Resource;
 import org.apache.sling.models.spi.Injector;
@@ -88,16 +89,31 @@ public class RequestSuffixInjector extends DefaultAwareInjector<RequestSuffix> {
      */
     Object getValue(SlingHttpServletRequest request, Type type) {
         if (Resource.class.equals(type)
-            || TypeUtil.isSupportedCollectionOrArrayOfType(type, Resource.class, true)) {
+            || (!Object.class.equals(TypeUtil.getElementType(type))
+                && isCollectionOrArrayAccepting(type, Resource.class))) {
             Resource suffixResource = request.getRequestPathInfo().getSuffixResource();
             return CastUtil.toType(suffixResource, type);
         }
         for (Class<?> allowedClass : Arrays.asList(String.class, Object.class)) {
             if (allowedClass.equals(type)
-                || TypeUtil.isSupportedCollectionOrArrayOfType(type, allowedClass, true)) {
+                || isCollectionOrArrayAccepting(type, allowedClass)) {
                 return CastUtil.toType(request.getRequestPathInfo().getSuffix(), type);
             }
         }
         return null;
+    }
+
+    /**
+     * Gets whether the provided {@code Type} is an array, {@code Collection}, {@code List}, or {@code Set} whose
+     * elements can hold values of the given class
+     * @param type      A non-null {@code Type} object
+     * @param valueType A non-null {@code Class} object of the values to store
+     * @return True or false
+     */
+    private static boolean isCollectionOrArrayAccepting(Type type, Class<?> valueType) {
+        return TypeUtil.isSupportedCollectionOrArrayOfType(
+            type,
+            elementType -> ClassUtils.isAssignable(valueType, elementType),
+            true);
     }
 }
