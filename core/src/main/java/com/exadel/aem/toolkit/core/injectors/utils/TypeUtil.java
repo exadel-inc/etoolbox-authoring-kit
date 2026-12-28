@@ -22,12 +22,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import javax.annotation.Nullable;
 
 import org.apache.commons.lang3.ClassUtils;
 import org.apache.commons.lang3.reflect.TypeUtils;
 
 /**
- * Contains utility methods for validating types of entities involved in Sing injectors processing.
+ * Contains utility methods for validating types of entities involved in Sling injectors processing.
  * <p><u>Note</u>: This class is not a part of the public API and is subject to change. Do not use it in your own
  * code</p>
  */
@@ -46,8 +47,8 @@ public class TypeUtil {
     // Collections
 
     /**
-     * Retrieves whether the provided {@code Type} of Java class member is a parametrized collection type, and its
-     * parameter type matches the list of allowed value types
+     * Gets whether the provided {@code Type} of a Java class member is a supported collection type, and its element
+     * type matches the given class
      * @param value  {@code Type} reference that matches a Java class member
      * @param ofType A non-null {@code Class} object. The element type must be this class or its subtype
      * @param strict If set to {@code true}, the {@code value} must be exactly {@code Collection}, {@code List} or
@@ -59,23 +60,24 @@ public class TypeUtil {
     }
 
     /**
-     * Retrieves whether the provided {@code Type} of Java class member is a parametrized collection type, and its
-     * parameter type matches the list of allowed value types
-     * @param value  {@code Type} reference that matches a Java class member
-     * @param sample A routine that tests whether the array/collection element matches the requirement
-     * @param strict If set to {@code true}, the {@code value} must be exactly {@code Collection}, {@code List} or
-     *               {@code Set}. Otherwise, the value just needs to be assignable to a collection type
+     * Gets whether the provided {@code Type} of a Java class member is a supported collection type, and its element
+     * type matches the given predicate
+     * @param value     {@code Type} reference that matches a Java class member
+     * @param predicate A nullable {@code Predicate} that tests the element type. If {@code null}, each element type is
+     *                  accepted
+     * @param strict    If set to {@code true}, the {@code value} must be exactly {@code Collection}, {@code List} or
+     *                  {@code Set}. Otherwise, the value just needs to be assignable to a collection type
      * @return True or false
      */
-    public static boolean isSupportedCollectionOfType(Type value, Predicate<Class<?>> sample, boolean strict) {
+    public static boolean isSupportedCollectionOfType(Type value, Predicate<Class<?>> predicate, boolean strict) {
         if (!isSupportedCollection(value, strict)) {
             return false;
         }
-        if (sample == null) {
+        if (predicate == null) {
             return true;
         }
         Class<?> elementType = getElementType(value);
-        return sample.test(elementType);
+        return predicate.test(elementType);
     }
 
     /**
@@ -97,9 +99,7 @@ public class TypeUtil {
                 || List.class.equals(effectiveClass)
                 || Set.class.equals(effectiveClass);
         }
-        return ClassUtils.isAssignable(effectiveClass, Collection.class)
-            || ClassUtils.isAssignable(effectiveClass, List.class)
-            || ClassUtils.isAssignable(effectiveClass, Set.class);
+        return ClassUtils.isAssignable(effectiveClass, Collection.class);
     }
 
     // Arrays
@@ -115,20 +115,21 @@ public class TypeUtil {
     }
 
     /**
-     * Gets whether the provided {@code Type} represents a Java array of the provided type
-     * @param value  {@code Type} reference that matches a Java class member
-     * @param sample A routine that tests whether the array/collection element matches the requirement
+     * Gets whether the provided {@code Type} represents a Java array whose element type matches the given predicate
+     * @param value     {@code Type} reference that matches a Java class member
+     * @param predicate A nullable {@code Predicate} that tests the element type. If {@code null}, each element type is
+     *                  accepted
      * @return True or false
      */
-    public static boolean isArrayOfType(Type value, Predicate<Class<?>> sample) {
-        if (!(value instanceof Class<?>) || !((Class<?>) value).isArray()) {
+    public static boolean isArrayOfType(Type value, Predicate<Class<?>> predicate) {
+        if (!isArray(value)) {
             return false;
         }
-        if (sample == null) {
+        if (predicate == null) {
             return true;
         }
         Class<?> componentType = ((Class<?>) value).getComponentType();
-        return sample.test(componentType);
+        return predicate.test(componentType);
     }
 
     /**
@@ -154,24 +155,26 @@ public class TypeUtil {
     }
 
     /**
-     * Gets whether the provided {@code Type} object represents either a collection of type {@link Collection},
-     * {@link List} or {@link Set}, or else an array of elements having the provided type
-     * @param value  {@code Type} object
-     * @param sample A routine that tests whether the array/collection element matches the requirement
-     * @param strict If set to {@code true}, and {@code value} is a collection type, the {@code value} must be exactly
-     *               {@code Collection}, {@code List} or {@code Set}. Otherwise, the value just needs to be assignable
-     *               to a collection type. This flag does not have meaning if {@code value} is not a collection type
+     * Gets whether the provided {@code Type} object represents a supported collection or an array whose element type
+     * matches the given predicate
+     * @param value     {@code Type} object
+     * @param predicate A nullable {@code Predicate} that tests the element type. If {@code null}, each element type is
+     *                  accepted
+     * @param strict    If set to {@code true}, and {@code value} is a collection type, the {@code value} must be exactly
+     *                  {@code Collection}, {@code List} or {@code Set}. Otherwise, the value just needs to be
+     *                  assignable to a collection type. This flag does not have meaning if {@code value} is not a
+     *                  collection type
      * @return True or false
      */
-    public static boolean isSupportedCollectionOrArrayOfType(Type value, Predicate<Class<?>> sample, boolean strict) {
-        return isSupportedCollectionOfType(value, sample, strict) || isArrayOfType(value, sample);
+    public static boolean isSupportedCollectionOrArrayOfType(Type value, Predicate<Class<?>> predicate, boolean strict) {
+        return isSupportedCollectionOfType(value, predicate, strict) || isArrayOfType(value, predicate);
     }
 
     // Maps
 
     /**
-     * Retrieves whether the provided {@code Type} represents a parametrized {@code Map} type, and its parameter type
-     * corresponds to the given argument
+     * Gets whether the provided {@code Type} represents a parametrized {@code Map} type whose value type matches the
+     * given class
      * @param value  {@code Type} reference that matches a Java class member
      * @param ofType A non-null {@code Class} object. The value type of the map must be this class or its subtype
      * @return True or false
@@ -195,8 +198,9 @@ public class TypeUtil {
      * @param value {@code Type} reference that matches a Java class member
      * @return A nullable {@code Class} object
      */
+    @Nullable
     public static Class<?> getElementType(Type value) {
-        if (value instanceof Class<?> && ((Class<?>) value).isArray()) {
+        if (isArray(value)) {
             return ((Class<?>) value).getComponentType();
         }
         if (!isSupportedCollection(value, false)) {
@@ -211,6 +215,7 @@ public class TypeUtil {
      * @param value A nullable {@code Type} object
      * @return A nullable {@code Class} object. {@code null} is returned if the type is not a map
      */
+    @Nullable
     public static Class<?> getMapValueType(Type value) {
         Class<?> rawType = getRawType(value);
         if (rawType == null || !ClassUtils.isAssignable(rawType, Map.class)) {
@@ -225,9 +230,10 @@ public class TypeUtil {
      * {@code List<String>} type, the {@code List} is returned. If the given value is not a parametrized one, the type
      * itself is returned
      * @param value {@code Type} reference that matches a Java class member
-     * @return A nullable {@code Class} object. {@code Null} is returned if casting the type to {@code Class} is not
+     * @return A nullable {@code Class} object. {@code null} is returned if casting the type to {@code Class} is not
      * possible (e.g., an empty value is provided)
      */
+    @Nullable
     public static Class<?> getRawType(Type value) {
         if (value instanceof ParameterizedType) {
             return (Class<?>) ((ParameterizedType) value).getRawType();
