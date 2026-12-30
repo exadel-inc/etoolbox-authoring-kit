@@ -26,6 +26,9 @@ public class ConfiguratorConstants {
     public static final String ATTR_NAME_HINT = "webconsole.configurationFactory.nameHint";
 
     public static final String NN_DATA = "data";
+    public static final String PN_APPLY = "apply";
+    public static final String PN_APPLY_ALIAS = "eak.apply";
+    public static final String PN_LAST_APPLIED = "eak.lastApplied";
     public static final String PN_REPLICATION_ACTION = "cq:lastReplicationAction";
     public static final String PN_REPLICATION_PROPS = "eak.lastReplicationProperties";
 
