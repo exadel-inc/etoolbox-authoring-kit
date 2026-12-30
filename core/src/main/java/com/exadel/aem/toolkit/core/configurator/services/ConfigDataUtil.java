@@ -84,12 +84,16 @@ class ConfigDataUtil {
                 }
             } else if (isCollection(dictValue) || isCollection(mapValue)) {
                 return false;
-            } else if (ClassUtils.isPrimitiveOrWrapper(dictValue.getClass())
-                && ClassUtils.isPrimitiveOrWrapper(mapValue.getClass())) {
-                return Objects.equals(
+            } else if (
+                ClassUtils.isPrimitiveOrWrapper(dictValue.getClass())
+                && ClassUtils.isPrimitiveOrWrapper(mapValue.getClass())
+            ) {
+                if (!Objects.equals(
                     ClassUtils.primitiveToWrapper(dictValue.getClass()).cast(dictValue),
                     ClassUtils.primitiveToWrapper(mapValue.getClass()).cast(mapValue)
-                );
+                )) {
+                    return false;
+                }
             } else if (!Objects.equals(dictValue, mapValue)) {
                 return false;
             }
