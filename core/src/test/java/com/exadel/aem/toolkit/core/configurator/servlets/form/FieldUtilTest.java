@@ -282,6 +282,7 @@ public class FieldUtilTest {
             new String[]{
                 "./jcr:primaryType=nt:unstructured",
                 "./data/jcr:primaryType=nt:unstructured",
+                "./apply=true",
                 "./sling:resourceType=/bin/etoolbox/authoring-kit/config"
             },
             hiddenFieldValues);
