@@ -22,7 +22,7 @@ Path: `ui.config/src/main/content/jcr_root/apps/your_app/osgiconfig/config/com.e
 
 ```
 
-To edit a configuration, navigate to _http://<your AEM address>:4502/etoolbox/config.html/<your configuration PID>_, e.g. `http://localhost:4502/etoolbox/config.html/com.adobe.cq.wcm.core.components.internal.form.FormHandlerImpl`. View and edit the configuration as necessary, then press _Save_. The new config will be applied immediately (the corresponding OSGi component restarts if necessary). A _Save_ also applies the stored values when the submitted values match the values already stored under `/conf`, for example after a deployment reset the effective configuration. Additionally, the config will be stored under `/conf/etoolbox/authoring-kit/configurator` while the config that existed before saving will be preserved for backup.
+To edit a configuration, navigate to _http://<your AEM address>:4502/etoolbox/config.html/<your configuration PID>_, e.g. `http://localhost:4502/etoolbox/config.html/com.adobe.cq.wcm.core.components.internal.form.FormHandlerImpl`. View and edit the configuration as necessary, then press _Save_. The new config will be applied immediately (the corresponding OSGi component restarts if necessary). Additionally, the config will be stored under `/conf/etoolbox/authoring-kit/configurator` while the config that existed before saving will be preserved for backup. The form shows the values that are active now, which are not necessarily the values stored under `/conf`. The _Save_ button is available only after you change a field. If you just want to reapply the values under `/conf`, see [Applying stored values after a deployment](#applying-stored-values-after-a-deployment).
 
 Now, even after the AEM instance is restarted or recreated (as it goes with AEMaaCS instances), the Toolkit will re-read the stored config from the resource under `/conf/etoolbox/authoring-kit` and re-apply it.
 
@@ -47,13 +47,12 @@ If a deployment, a package, or another edit changes the effective OSGi configura
 
 | Tool | Action |
 |---|---|
-| Configurator console | _Save_ |
 | CRX/DE, Composum | Add `apply` = `true` to the PID node, or change a value in `data` |
 | POST, curl, MCP server | Send `apply=true` to the PID node |
 | Content package | Reinstall the package; see the note below |
 | Publish instance | Publish the configuration again (activate it) with any tool |
 
-A content package applies the stored values when it was built on another instance or written by hand without `eak.lastApplied`, and it works also when reinstalled: FileVault writes the package value or removes the missing property, which makes a JCR change. A package built on the same instance where nothing has been applied since the build has no effect when reinstalled, because the node and the package are identical. In that case, press _Save_ in the Configurator console or set `apply` to `true` (manually, or with a Sling POST request, or otherwise). A package with `mode="merge"` or a filter that covers only `<pid>/data` also works only if `data` differs.
+A content package applies the stored values when it was built on another instance or written by hand without `eak.lastApplied`, and it works also when reinstalled: FileVault writes the package value or removes the missing property, which makes a JCR change. A package built on the same instance where nothing has been applied since the build has no effect when reinstalled, because the node and the package are identical. In that case, set `apply` to `true` (manually, or with a Sling POST request, or otherwise). A package with `mode="merge"` or a filter that covers only `<pid>/data` also works only if `data` differs.
 
 Each instance writes its own `eak.lastApplied` value. Publishing copies the author's value to the publisher, so publishing unchanged values is a real change and applies the stored values on the publisher again. The publisher then writes its own value.
 
