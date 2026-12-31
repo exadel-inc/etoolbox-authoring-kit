@@ -351,14 +351,18 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
                 String configPath = entry.getKey();
                 boolean isLocal = Boolean.TRUE.equals(entry.getValue());
                 boolean isDataChanged = dataChangedConfigs.contains(configPath);
-                // Resolve before taking the lock so retry delays do not block other configuration work
-                Resource resource = resolveWithRetry(resolver, configPath);
+                // Resolve before taking the lock so retry delays do not block other configuration work. A data change
+                // waits for the data node, which can become visible later than the configuration node
+                String pathToResolve = isDataChanged
+                    ? configPath + ConfiguratorConstants.SUFFIX_SLASH_DATA
+                    : configPath;
+                Resource resource = resolveWithRetry(resolver, pathToResolve);
                 if (resource == null) {
                     // A missing resource falls back to reset only for a data change; ignored metadata is logged
                     if (isDataChanged) {
                         LOG.warn(
                             "Resource at {} could not be resolved after {} attempt(s) following a change event",
-                            configPath,
+                            pathToResolve,
                             resolveRetryCount);
                         resetConfiguration(resolver, configPath);
                     } else {
