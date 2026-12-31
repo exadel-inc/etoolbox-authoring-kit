@@ -239,7 +239,7 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
                 } catch (PersistenceException e) {
                     LOG.error("Failed to commit configuration changes during activation", e);
                     applyHelper.clear();
-                    resolver.refresh();
+                    resolver.revert();
                 }
             }
         } finally {

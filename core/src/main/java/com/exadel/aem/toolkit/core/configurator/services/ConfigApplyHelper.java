@@ -161,7 +161,7 @@ class ConfigApplyHelper {
                 ConfiguratorConstants.PN_LAST_APPLIED,
                 NO_LAST_APPLIED);
             rememberedLastApplied.put(configPath, previousLastApplied);
-            resolver.refresh();
+            resolver.revert();
         }
     }
 
@@ -204,7 +204,7 @@ class ConfigApplyHelper {
             resolver.commit();
         } catch (PersistenceException e) {
             logCommitFailure(configResource.getPath(), e);
-            resolver.refresh();
+            resolver.revert();
         }
     }
 
