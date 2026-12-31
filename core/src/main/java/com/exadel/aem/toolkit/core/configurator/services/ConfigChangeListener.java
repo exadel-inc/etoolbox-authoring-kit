@@ -485,17 +485,12 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
         if (shouldErase) {
             backup = new Hashtable<>(Collections.emptyMap());
         }
-        Exception failure = null;
-        lock.lock();
+        // No lock needed here: event processing already holds it, and the startup clean-up runs before the listener
+        // is registered
         try {
             configuration.update(backup);
         } catch (Exception e) {
-            failure = e;
-        } finally {
-            lock.unlock();
-        }
-        if (failure != null) {
-            LOG.error("Could not reset configuration {}", pid, failure);
+            LOG.error("Could not reset configuration {}", pid, e);
         }
     }
 
@@ -505,17 +500,26 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
      * @param path     Absolute path of the removed resource
      */
     private void resetConfiguration(ResourceResolver resolver, String path) {
-        resolver.refresh();
         String pid = extractPid(path);
-        resetConfiguration(pid);
         String configPath = ConfiguratorConstants.ROOT_PATH + CoreConstants.SEPARATOR_SLASH + pid;
-        if (resolver.getResource(configPath) == null) {
-            lock.lock();
-            try {
-                applyHelper.clear(configPath);
-            } finally {
-                lock.unlock();
+        // Several threads process events, so a newer save can be applied before this older removal. The check
+        // and the reset share one lock, so that the backup cannot overwrite that save
+        lock.lock();
+        try {
+            // Refresh after the lock is taken, to see the changes committed while this thread waited
+            resolver.refresh();
+            // Stored data means a newer configuration. The change event for that data applies it
+            if (resolver.getResource(configPath + ConfiguratorConstants.SUFFIX_SLASH_DATA) != null) {
+                LOG.debug("Configuration {} has stored data again; it is not reset", pid);
+                return;
             }
+            resetConfiguration(pid);
+            // The remembered eak.lastApplied value belongs to the configuration node, so it stays while the node exists
+            if (resolver.getResource(configPath) == null) {
+                applyHelper.clear(configPath);
+            }
+        } finally {
+            lock.unlock();
         }
     }
 
