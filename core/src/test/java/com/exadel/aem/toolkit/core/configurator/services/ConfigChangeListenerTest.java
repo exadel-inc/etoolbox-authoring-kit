@@ -41,7 +41,9 @@ import org.apache.sling.api.resource.PersistenceException;
 import org.apache.sling.api.resource.Resource;
 import org.apache.sling.api.resource.ResourceResolver;
 import org.apache.sling.api.resource.ResourceResolverFactory;
+import org.apache.sling.api.resource.ResourceWrapper;
 import org.apache.sling.api.resource.observation.ResourceChange;
+import org.apache.sling.api.wrappers.ValueMapDecorator;
 import org.apache.sling.jcr.resource.internal.JcrResourceChange;
 import org.apache.sling.settings.SlingSettingsService;
 import org.apache.sling.testing.mock.sling.services.MockSlingSettingService;
@@ -200,6 +202,32 @@ public class ConfigChangeListenerTest {
 
         assertEquals(0, config.updateCount());
         assertEquals(123456L, getLastAppliedMillis());
+    }
+
+    @Test
+    public void shouldContinueActivationAfterRefusedWrite() throws PersistenceException, NoSuchFieldException {
+        String anotherPid = "com.example.test.AnotherConfig";
+        String anotherPath = ConfiguratorConstants.ROOT_PATH + CoreConstants.SEPARATOR_SLASH + anotherPid;
+        StubConfigurationAdmin admin = new StubConfigurationAdmin();
+        admin.register(TEST_PID, new StubConfiguration(TEST_PID, "test.property", "stored.value"));
+        admin.register(anotherPid, new StubConfiguration(anotherPid, "test.property", "stored.value"));
+
+        // The node that refuses the write is created first, so that it is also processed first
+        Map<String, Object> props = Collections.singletonMap("test.property", "stored.value");
+        context.create().resource(PATH_DATA, props);
+        context.create().resource(anotherPath + ConfiguratorConstants.SUFFIX_SLASH_DATA, props);
+        context.resourceResolver().commit();
+
+        ConfigChangeListener configChangeListener = registerInjectActivateListener(
+            admin,
+            newConfig(true),
+            newRefusingResolverFactory());
+
+        assertTrue(configChangeListener.isEnabled());
+        assertNull(getConfigValueMap().get(ConfiguratorConstants.PN_LAST_APPLIED));
+        Resource anotherResource = context.resourceResolver().getResource(anotherPath);
+        assertNotNull(anotherResource);
+        assertNotNull(anotherResource.getValueMap().get(ConfiguratorConstants.PN_LAST_APPLIED));
     }
 
     /* ------------
@@ -368,7 +396,7 @@ public class ConfigChangeListenerTest {
         Thread.sleep(500);
 
         assertEquals(1, config.updateCount());
-        assertEquals("stored.value", config.lastUpdate().get("test.property"));
+        assertStoredValueApplied(config);
         assertEquals(5000L, getLastAppliedMillis());
 
         config.setProperty("test.property", "deployed.value");
@@ -383,7 +411,7 @@ public class ConfigChangeListenerTest {
         Thread.sleep(500);
 
         assertEquals(2, config.updateCount());
-        assertEquals("stored.value", config.lastUpdate().get("test.property"));
+        assertStoredValueApplied(config);
         assertNull(getConfigValueMap().get(ConfiguratorConstants.PN_APPLY));
         assertTrue(getLastAppliedMillis() > 5000L);
     }
@@ -437,7 +465,7 @@ public class ConfigChangeListenerTest {
         Thread.sleep(500);
 
         assertEquals(1, config.updateCount());
-        assertEquals("stored.value", config.lastUpdate().get("test.property"));
+        assertStoredValueApplied(config);
         assertTrue(getLastAppliedMillis() > 0);
 
         config.setProperty("test.property", "deployed.value");
@@ -450,7 +478,7 @@ public class ConfigChangeListenerTest {
         Thread.sleep(500);
 
         assertEquals(2, config.updateCount());
-        assertEquals("stored.value", config.lastUpdate().get("test.property"));
+        assertStoredValueApplied(config);
         assertTrue(getLastAppliedMillis() > 1000L);
 
         configChangeListener.onChange(Collections.singletonList(nodeChange));
@@ -571,7 +599,7 @@ public class ConfigChangeListenerTest {
         Thread.sleep(500);
 
         assertEquals(1, config.updateCount());
-        assertEquals("stored.value", config.lastUpdate().get("test.property"));
+        assertStoredValueApplied(config);
         assertNull(getConfigValueMap().get(ConfiguratorConstants.PN_APPLY));
         assertNull(getConfigValueMap().get(ConfiguratorConstants.PN_APPLY_ALIAS));
         long firstAppliedAt = getLastAppliedMillis();
@@ -584,7 +612,7 @@ public class ConfigChangeListenerTest {
         Thread.sleep(500);
 
         assertEquals(2, config.updateCount());
-        assertEquals("stored.value", config.lastUpdate().get("test.property"));
+        assertStoredValueApplied(config);
         assertNull(getConfigValueMap().get(ConfiguratorConstants.PN_APPLY_ALIAS));
         assertTrue(getLastAppliedMillis() > firstAppliedAt);
 
@@ -903,7 +931,7 @@ public class ConfigChangeListenerTest {
     }
 
     @Test
-    public void shouldFallbackToResetWhenResourceMissing() throws NoSuchFieldException, InterruptedException {
+    public void shouldFallbackToResetWhenResourceMissing() throws PersistenceException, NoSuchFieldException, InterruptedException {
         // Data path does not exist  resolved resource will be null, triggering reset instead of update
         StubConfiguration config = new StubConfiguration(TEST_PID,
             "test.property" + ConfiguratorConstants.SUFFIX_BACKUP, "original.value");
@@ -919,6 +947,38 @@ public class ConfigChangeListenerTest {
         Dictionary<String, ?> result = config.lastUpdate();
         assertNotNull(result);
         assertEquals("original.value", result.get("test.property"));
+
+        // A configuration node without data also falls back to reset
+        context.create().resource(PATH_CONFIG);
+        context.resourceResolver().commit();
+        config.setProperty("test.property" + ConfiguratorConstants.SUFFIX_BACKUP, "restored.value");
+        configChangeListener.onChange(Collections.singletonList(change));
+
+        Thread.sleep(500);
+        Dictionary<String, ?> secondResult = config.lastUpdate();
+        assertNotNull(secondResult);
+        assertEquals("restored.value", secondResult.get("test.property"));
+    }
+
+    @Test
+    public void shouldKeepConfigurationWithStoredData() throws PersistenceException, NoSuchFieldException, InterruptedException {
+        StubConfiguration config = new StubConfiguration(TEST_PID,
+            "property.one", "modified.value",
+            "property.one" + ConfiguratorConstants.SUFFIX_BACKUP, "original.value");
+        StubConfigurationAdmin admin = new StubConfigurationAdmin();
+        admin.register(TEST_PID, config);
+        ConfigChangeListener configChangeListener = registerInjectActivateListener(admin);
+        context.create().resource(PATH_DATA);
+        context.resourceResolver().commit();
+
+        ResourceChange staleRemoval = newResourceChange(
+            ResourceChange.ChangeType.REMOVED,
+            PATH_DATA,
+            false);
+        configChangeListener.onChange(Collections.singletonList(staleRemoval));
+
+        Thread.sleep(500);
+        assertEquals(0, config.updateCount());
     }
 
     /* ---------------
@@ -973,7 +1033,7 @@ public class ConfigChangeListenerTest {
         Thread.sleep(500);
 
         assertEquals(1, config.updateCount());
-        assertEquals("stored.value", config.lastUpdate().get("test.property"));
+        assertStoredValueApplied(config);
         assertNull(getConfigValueMap().get(ConfiguratorConstants.PN_APPLY));
         assertTrue(getLastAppliedMillis() > 0);
     }
@@ -1002,6 +1062,12 @@ public class ConfigChangeListenerTest {
         throw new AssertionError("Unexpected last-applied value type: " + value.getClass().getName());
     }
 
+    private static void assertStoredValueApplied(StubConfiguration config) {
+        Dictionary<String, ?> result = config.lastUpdate();
+        assertNotNull(result);
+        assertEquals("stored.value", result.get("test.property"));
+    }
+
     private static ResourceChange newResourceChange(
         ResourceChange.ChangeType type,
         String path,
@@ -1027,12 +1093,42 @@ public class ConfigChangeListenerTest {
         ConfigurationAdmin configAdmin,
         ConfigChangeListenerConfiguration config) throws NoSuchFieldException {
 
+        return registerInjectActivateListener(configAdmin, config, context.getService(ResourceResolverFactory.class));
+    }
+
+    private ConfigChangeListener registerInjectActivateListener(
+        ConfigurationAdmin configAdmin,
+        ConfigChangeListenerConfiguration config,
+        ResourceResolverFactory resolverFactory) throws NoSuchFieldException {
+
         ConfigChangeListener configChangeListener = context.registerService(new ConfigChangeListener());
         PrivateAccessor.setField(configChangeListener, FIELD_CONFIG_ADMIN, configAdmin);
-        PrivateAccessor.setField(configChangeListener, FIELD_RESOURCE_RESOLVER_FACTORY, context.getService(ResourceResolverFactory.class));
+        PrivateAccessor.setField(configChangeListener, FIELD_RESOURCE_RESOLVER_FACTORY, resolverFactory);
         PrivateAccessor.setField(configChangeListener, FIELD_SLING_SETTINGS_SERVICE, context.getService(SlingSettingsService.class));
         configChangeListener.activate(context.bundleContext(), config);
         return configChangeListener;
+    }
+
+    private ResourceResolverFactory newRefusingResolverFactory() {
+        ResourceResolverFactory realFactory = context.getService(ResourceResolverFactory.class);
+        return (ResourceResolverFactory) Proxy.newProxyInstance(
+            ResourceResolverFactory.class.getClassLoader(),
+            new Class[]{ResourceResolverFactory.class},
+            (proxy, method, args) -> "getServiceResourceResolver".equals(method.getName())
+                ? newRefusingResolver((ResourceResolver) method.invoke(realFactory, args))
+                : method.invoke(realFactory, args));
+    }
+
+    private static ResourceResolver newRefusingResolver(ResourceResolver real) {
+        return (ResourceResolver) Proxy.newProxyInstance(
+            ResourceResolver.class.getClassLoader(),
+            new Class[]{ResourceResolver.class},
+            (proxy, method, args) -> {
+                Object result = method.invoke(real, args);
+                return "getResource".equals(method.getName()) && result != null
+                    ? new RefusingResource((Resource) result, (ResourceResolver) proxy)
+                    : result;
+            });
     }
 
     private static ConfigChangeListenerConfiguration newConfig(boolean enabled) {
@@ -1148,6 +1244,51 @@ public class ConfigChangeListenerTest {
         @Override
         public Configuration[] listConfigurations(String filter) {
             return null;
+        }
+    }
+
+    private static class RefusingResource extends ResourceWrapper {
+
+        private final ResourceResolver resolver;
+
+        RefusingResource(Resource resource, ResourceResolver resolver) {
+            super(resource);
+            this.resolver = resolver;
+        }
+
+        @Override
+        @Nonnull
+        public ResourceResolver getResourceResolver() {
+            return resolver;
+        }
+
+        @Override
+        @Nonnull
+        public Iterable<Resource> getChildren() {
+            List<Resource> children = new ArrayList<>();
+            super.getChildren().forEach(child -> children.add(new RefusingResource(child, resolver)));
+            return children;
+        }
+
+        @Override
+        @Nullable
+        public <T> T adaptTo(@Nonnull Class<T> type) {
+            if (PATH_CONFIG.equals(getPath()) && ModifiableValueMap.class.equals(type)) {
+                return type.cast(new RefusingValueMap(getValueMap()));
+            }
+            return super.adaptTo(type);
+        }
+    }
+
+    private static class RefusingValueMap extends ValueMapDecorator implements ModifiableValueMap {
+
+        RefusingValueMap(Map<String, Object> source) {
+            super(new HashMap<>(source));
+        }
+
+        @Override
+        public Object put(String key, Object value) {
+            throw new IllegalArgumentException("Configuration node is locked");
         }
     }
 
