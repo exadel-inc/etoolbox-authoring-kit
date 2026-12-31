@@ -35,6 +35,7 @@ import org.apache.sling.api.resource.Resource;
 import org.apache.sling.api.wrappers.ValueMapDecorator;
 import org.osgi.service.cm.Configuration;
 
+import com.exadel.aem.toolkit.core.CoreConstants;
 import com.exadel.aem.toolkit.core.configurator.ConfiguratorConstants;
 import com.exadel.aem.toolkit.core.utils.ObjectFactory;
 import com.exadel.aem.toolkit.core.utils.ObjectInspector;
@@ -50,7 +51,7 @@ class ConfigDataUtil {
         "service.factoryPid",
         ConfiguratorConstants.ATTR_NAME_HINT);
 
-    private static final String SNAPSHOT_DATA_PREFIX = "data/";
+    private static final String SNAPSHOT_DATA_PREFIX = ConfiguratorConstants.NN_DATA + CoreConstants.SEPARATOR_SLASH;
 
     /**
      * Default (instantiation-restricting) constructor

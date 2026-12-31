@@ -113,6 +113,7 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
 
     private final ConfigApplyHelper applyHelper = new ConfigApplyHelper();
 
+    // One lock for all PIDs is intentional: configuration changes are expected to be rare
     private final ReentrantLock lock = new ReentrantLock();
 
     /* ----------------
@@ -197,6 +198,10 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
     /**
      * Called from {@link ConfigChangeListener#activate(BundleContext, ConfigChangeListenerConfiguration)} to read
      * existing configurations from the repository, apply stored values, and record activation metadata
+     * <p>Each configuration is saved separately. No result is written if the node changes during processing, and such a
+     * change sends no event because the listener is not registered yet. After a skipped or failed write, a later
+     * metadata change applies the configuration only if it brings an apply request or a different
+     * {@code eak.lastApplied} value
      * @param resolver Resource resolver to use
      */
     private void activateWithUpdating(ResourceResolver resolver) {
@@ -217,7 +222,7 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
                 if (dataResource == null) {
                     if (applyRequested) {
                         LOG.warn("Configuration {} has no data node", configPath);
-                        ConfigApplyHelper.deleteResultAndCommit(configResource);
+                        ConfigApplyHelper.deleteRequestAndCommit(configResource);
                     } else {
                         LOG.debug("Skipping configuration {} because it has no data node", configPath);
                     }
@@ -337,9 +342,10 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
 
     /**
      * Processes grouped configuration changes asynchronously
-     * @param configsToUpdate    Map of configuration node paths to whether the change was made on this instance
-     * @param dataChangedConfigs Paths whose {@code data} node changed
-     * @param configsToReset     Paths of removed configuration resources
+     * @param configsToUpdate    A non-null map of configuration node paths to whether the change was made on this
+     *                           instance
+     * @param dataChangedConfigs A non-null set of paths whose {@code data} node changed
+     * @param configsToReset     A non-null set of paths of removed configuration resources
      */
     private void processChanges(
         Map<String, Boolean> configsToUpdate,
@@ -370,7 +376,7 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
                     }
                     continue;
                 }
-                // The node state is refreshed and revalidated under the lock inside applyConfigurationChange
+                // The node state is refreshed and revalidated under the lock inside processChange
                 processChange(resolver, configPath, isDataChanged, isLocal);
             }
             // Removed resources are processed after all update events
@@ -385,7 +391,7 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
     /**
      * Processes a single configuration change, applying values and writing metadata if appropriate
      * @param resolver    A non-null resolver to use
-     * @param configPath  Absolute path of the configuration node
+     * @param configPath  A non-null absolute path of the configuration node
      * @param dataChanged Whether the {@code data} node changed
      * @param localChange Whether the change was made on this instance
      */
@@ -426,7 +432,7 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
                 LOG.warn("Cannot apply configuration {}: Data node is missing", configPath);
                 // Without data, only a pending apply request is removed; the configuration is not reset
                 if (canWrite) {
-                    ConfigApplyHelper.deleteResultAndCommit(configResource);
+                    ConfigApplyHelper.deleteRequestAndCommit(configResource);
                 }
                 return;
             }
@@ -497,7 +503,7 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
     /**
      * Resets the configuration corresponding to the specified removed resource path
      * @param resolver A non-null resolver to use
-     * @param path     Absolute path of the removed resource
+     * @param path     A non-null absolute path of the removed resource
      */
     private void resetConfiguration(ResourceResolver resolver, String path) {
         String pid = extractPid(path);
@@ -526,7 +532,7 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
     /**
      * Updates the configuration corresponding to the specified resource
      * @param resource The resource representing the configuration
-     * @return The outcome of the update
+     * @return A non-null outcome of the update
      */
     private UpdateOutcome updateConfiguration(Resource resource) {
         String pid = extractPid(resource);
@@ -704,7 +710,7 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
 
     /**
      * Checks whether the specified path belongs to a direct child of the configuration root
-     * @param path Absolute resource path
+     * @param path A non-null absolute resource path
      * @return True or false
      */
     private static boolean isDirectConfigChild(String path) {

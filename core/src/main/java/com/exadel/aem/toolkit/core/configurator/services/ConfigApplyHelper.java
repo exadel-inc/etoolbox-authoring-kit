@@ -48,12 +48,12 @@ class ConfigApplyHelper {
     private final Map<String, Object> rememberedLastApplied = new ConcurrentHashMap<>();
 
     /* -----------------
-       Token bookkeeping
+       Apply bookkeeping
        ----------------- */
 
     /**
      * Forgets the remembered {@code eak.lastApplied} value for the specified configuration node
-     * @param configPath Absolute path of the configuration node
+     * @param configPath A non-null absolute path of the configuration node
      */
     void clear(String configPath) {
         rememberedLastApplied.remove(configPath);
@@ -68,7 +68,7 @@ class ConfigApplyHelper {
 
     /**
      * Checks whether the specified configuration properties contain an apply request
-     * @param valueMap The configuration node properties
+     * @param valueMap A non-null map of the configuration node properties
      * @return True or false
      */
     boolean isApplyRequested(ValueMap valueMap) {
@@ -86,8 +86,8 @@ class ConfigApplyHelper {
 
     /**
      * Determines whether the current last-applied value at the specified configuration is unknown to this instance
-     * @param configPath Absolute path of the configuration node
-     * @param valueMap   The configuration node properties
+     * @param configPath A non-null absolute path of the configuration node
+     * @param valueMap   A non-null map of the configuration node properties
      * @return True or false
      */
     boolean isTimestampChanged(String configPath, ValueMap valueMap) {
@@ -102,7 +102,7 @@ class ConfigApplyHelper {
 
     /**
      * Determines whether the remembered last-applied value for the specified configuration node is missing
-     * @param configPath Absolute path of the configuration node
+     * @param configPath A non-null absolute path of the configuration node
      * @return True or false
      */
     boolean isTimestampMissing(String configPath) {
@@ -111,8 +111,8 @@ class ConfigApplyHelper {
 
     /**
      * Remembers the current {@code eak.lastApplied} value for the specified configuration node
-     * @param configPath Absolute path of the configuration node
-     * @param valueMap   The configuration node properties
+     * @param configPath A non-null absolute path of the configuration node
+     * @param valueMap   A non-null map of the configuration node properties
      */
     void remember(String configPath, ValueMap valueMap) {
         rememberedLastApplied.put(
@@ -120,14 +120,14 @@ class ConfigApplyHelper {
             valueMap.getOrDefault(ConfiguratorConstants.PN_LAST_APPLIED, NO_LAST_APPLIED));
     }
 
-    /* -------------
-       Token writing
-       ------------- */
+    /* --------------
+       Result writing
+       -------------- */
 
     /**
      * Writes the outcome of an apply operation to the configuration node and commits the changes
      * @param configResource A non-null resource representing the configuration node
-     * @param initialState   Snapshot of the configuration node before applying
+     * @param initialState   A non-null snapshot of the configuration node before applying
      * @param success        Whether the configuration update succeeded
      */
     void storeResult(
@@ -157,11 +157,11 @@ class ConfigApplyHelper {
     /**
      * Writes the apply outcome to the specified modifiable value map
      * @param valueMap   A non-null modifiable value map
-     * @param configPath Absolute path of the configuration node
+     * @param configPath A non-null absolute path of the configuration node
      * @param success    Whether the configuration update succeeded
      */
     private void storeResult(ModifiableValueMap valueMap, String configPath, boolean success) {
-        deleteResult(valueMap);
+        deleteRequest(valueMap);
         if (success) {
             Calendar now = Calendar.getInstance();
             valueMap.put(ConfiguratorConstants.PN_LAST_APPLIED, now);
@@ -172,18 +172,18 @@ class ConfigApplyHelper {
         rememberedLastApplied.put(configPath, NO_LAST_APPLIED);
     }
 
-    /* --------------
-       Token deletion
-       -------------- */
+    /* ----------------
+       Request deletion
+       ---------------- */
 
     /**
      * Deletes the apply request properties from the specified configuration node and commits the changes
      * @param configResource A non-null resource representing the configuration node
      */
-    static void deleteResultAndCommit(Resource configResource) {
+    static void deleteRequestAndCommit(Resource configResource) {
         ResourceResolver resolver = configResource.getResourceResolver();
         try {
-            if (deleteResult(configResource)) {
+            if (deleteRequest(configResource)) {
                 resolver.commit();
             }
         } catch (PersistenceException | IllegalArgumentException e) {
@@ -197,9 +197,9 @@ class ConfigApplyHelper {
      * @param configResource A non-null resource representing the configuration node
      * @return True if at least one property was removed, false otherwise
      */
-    private static boolean deleteResult(Resource configResource) {
+    private static boolean deleteRequest(Resource configResource) {
         ModifiableValueMap valueMap = resolveModifiableValueMap(configResource);
-        return valueMap != null && deleteResult(valueMap);
+        return valueMap != null && deleteRequest(valueMap);
     }
 
     /**
@@ -207,7 +207,7 @@ class ConfigApplyHelper {
      * @param valueMap A non-null modifiable value map
      * @return True if at least one property was removed, false otherwise
      */
-    private static boolean deleteResult(ModifiableValueMap valueMap) {
+    private static boolean deleteRequest(ModifiableValueMap valueMap) {
         boolean removed = valueMap.remove(ConfiguratorConstants.PN_APPLY) != null;
         removed |= valueMap.remove(ConfiguratorConstants.PN_APPLY_ALIAS) != null;
         return removed;
@@ -219,8 +219,8 @@ class ConfigApplyHelper {
 
     /**
      * Logs a failed write or commit of the apply result according to whether it was caused by a concurrent change
-     * @param configPath Absolute path of the configuration node
-     * @param exception  The exception thrown by the write or commit
+     * @param configPath A non-null absolute path of the configuration node
+     * @param exception  A non-null exception thrown by the write or commit
      */
     private static void logCommitFailure(String configPath, Exception exception) {
         Throwable cause = exception;
@@ -238,7 +238,7 @@ class ConfigApplyHelper {
     /**
      * Gets a modifiable value map for the specified configuration node
      * @param configResource A non-null resource representing the configuration node
-     * @return A non-null modifiable value map, or {@code null} if the node is not modifiable
+     * @return A nullable modifiable value map; {@code null} if the node is not modifiable
      */
     private static ModifiableValueMap resolveModifiableValueMap(Resource configResource) {
         ModifiableValueMap valueMap = configResource.adaptTo(ModifiableValueMap.class);
@@ -251,9 +251,9 @@ class ConfigApplyHelper {
     /**
      * Resolves a modifiable value map for the specified configuration node after checking that the node has not changed
      * @param resolver     A non-null resolver to use
-     * @param configPath   Absolute path of the configuration node
-     * @param initialState Snapshot of the configuration node before the operation
-     * @return A non-null modifiable value map, or {@code null} if the node cannot be updated
+     * @param configPath   A non-null absolute path of the configuration node
+     * @param initialState A non-null snapshot of the configuration node before the operation
+     * @return A nullable modifiable value map; {@code null} if the node cannot be updated
      */
     private static ModifiableValueMap resolveModifiableValueMap(
         ResourceResolver resolver,

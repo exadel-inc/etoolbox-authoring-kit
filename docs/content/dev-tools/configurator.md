@@ -33,7 +33,7 @@ However, if you press the _Reset_ button, the stored config will be erased and t
 The node at `/conf/etoolbox/authoring-kit/configurator/<pid>` stores the configuration values in the `data` child node and has two control properties:
 
 - `apply` (alias `eak.apply`) — set the property to `true` to request applying the stored values. The value is read as a String and compared without case, so a Boolean `true` from CRX/DE also works; other values are ignored. The Configurator deletes the property after the apply.
-- `eak.lastApplied` — a Date property written by each instance when it applies the stored values. A different value, or a missing property, means that the configuration came from a package or another instance, and the stored values are applied. After a successful apply the property has a new date; after a failure the property is missing.
+- `eak.lastApplied` — a Date property written when an instance applies the stored values. A different value, or a missing property, means that the configuration came from a package or another instance, and the stored values are applied. After a successful apply the property has a new date; after a failure the property is missing.
 
 A direct request applies the stored values without editing `data`:
 ```
@@ -54,7 +54,7 @@ If a deployment, a package, or another edit changes the effective OSGi configura
 
 A content package applies the stored values when it was built on another instance or written by hand without `eak.lastApplied`, and it works also when reinstalled: FileVault writes the package value or removes the missing property, which makes a JCR change. A package built on the same instance where nothing has been applied since the build has no effect when reinstalled, because the node and the package are identical. In that case, set `apply` to `true` (manually, or with a Sling POST request, or otherwise). A package with `mode="merge"` or a filter that covers only `<pid>/data` also works only if `data` differs.
 
-Each instance writes its own `eak.lastApplied` value. Publishing copies the author's value to the publisher, so publishing unchanged values is a real change and applies the stored values on the publisher again. The publisher then writes its own value.
+Each repository keeps its own `eak.lastApplied` value. In a cluster with a shared repository, only the instance where a change was made writes the value, and the other instances only apply the stored values. For an `apply` request, any of the instances can write it. Publishing copies the author's value to the publisher, so publishing unchanged values is a real change and applies the stored values on the publisher again. The publisher then writes its own value.
 
 ## Publishing and unpublishing configs
 
