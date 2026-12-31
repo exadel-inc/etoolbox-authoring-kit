@@ -125,17 +125,6 @@ class ConfigApplyHelper {
        ------------- */
 
     /**
-     * Writes the outcome of an apply operation to the specified configuration resource without committing
-     * @param configResource A non-null resource representing the configuration node
-     * @param success        Whether the configuration update succeeded
-     * @return True if the metadata was modified, false otherwise
-     */
-    boolean storeResult(Resource configResource, boolean success) {
-        ModifiableValueMap valueMap = resolveModifiableValueMap(configResource);
-        return valueMap != null && storeResult(valueMap, configResource.getPath(), success);
-    }
-
-    /**
      * Writes the outcome of an apply operation to the configuration node and commits the changes
      * @param configResource A non-null resource representing the configuration node
      * @param initialState   Snapshot of the configuration node before applying
@@ -152,10 +141,10 @@ class ConfigApplyHelper {
         if (valueMap == null) {
             return;
         }
-        storeResult(valueMap, configPath, success);
         try {
+            storeResult(valueMap, configPath, success);
             resolver.commit();
-        } catch (PersistenceException e) {
+        } catch (PersistenceException | IllegalArgumentException e) {
             logCommitFailure(configPath, e);
             Object previousLastApplied = initialState.getOrDefault(
                 ConfiguratorConstants.PN_LAST_APPLIED,
@@ -170,21 +159,17 @@ class ConfigApplyHelper {
      * @param valueMap   A non-null modifiable value map
      * @param configPath Absolute path of the configuration node
      * @param success    Whether the configuration update succeeded
-     * @return True if the metadata was modified, false otherwise
      */
-    private boolean storeResult(ModifiableValueMap valueMap, String configPath, boolean success) {
-        boolean modified = deleteResult(valueMap);
+    private void storeResult(ModifiableValueMap valueMap, String configPath, boolean success) {
+        deleteResult(valueMap);
         if (success) {
             Calendar now = Calendar.getInstance();
             valueMap.put(ConfiguratorConstants.PN_LAST_APPLIED, now);
             rememberedLastApplied.put(configPath, now);
-            return true;
+            return;
         }
-        if (valueMap.remove(ConfiguratorConstants.PN_LAST_APPLIED) != null) {
-            modified = true;
-        }
+        valueMap.remove(ConfiguratorConstants.PN_LAST_APPLIED);
         rememberedLastApplied.put(configPath, NO_LAST_APPLIED);
-        return modified;
     }
 
     /* --------------
@@ -196,13 +181,12 @@ class ConfigApplyHelper {
      * @param configResource A non-null resource representing the configuration node
      */
     static void deleteResultAndCommit(Resource configResource) {
-        if (!deleteResult(configResource)) {
-            return;
-        }
         ResourceResolver resolver = configResource.getResourceResolver();
         try {
-            resolver.commit();
-        } catch (PersistenceException e) {
+            if (deleteResult(configResource)) {
+                resolver.commit();
+            }
+        } catch (PersistenceException | IllegalArgumentException e) {
             logCommitFailure(configResource.getPath(), e);
             resolver.revert();
         }
@@ -213,7 +197,7 @@ class ConfigApplyHelper {
      * @param configResource A non-null resource representing the configuration node
      * @return True if at least one property was removed, false otherwise
      */
-    static boolean deleteResult(Resource configResource) {
+    private static boolean deleteResult(Resource configResource) {
         ModifiableValueMap valueMap = resolveModifiableValueMap(configResource);
         return valueMap != null && deleteResult(valueMap);
     }
@@ -234,21 +218,21 @@ class ConfigApplyHelper {
        --------------- */
 
     /**
-     * Logs a failed commit of the apply result according to whether it was caused by a concurrent change
+     * Logs a failed write or commit of the apply result according to whether it was caused by a concurrent change
      * @param configPath Absolute path of the configuration node
-     * @param exception  The persistence exception
+     * @param exception  The exception thrown by the write or commit
      */
-    private static void logCommitFailure(String configPath, PersistenceException exception) {
+    private static void logCommitFailure(String configPath, Exception exception) {
         Throwable cause = exception;
         while (cause != null) {
             if (cause instanceof InvalidItemStateException
                 || StringUtils.containsIgnoreCase(cause.getMessage(), "conflict")) {
-                LOG.debug("Could not commit apply result for {}; another instance was first", configPath);
+                LOG.debug("Could not save apply result for {}; another instance was first", configPath);
                 return;
             }
             cause = cause.getCause();
         }
-        LOG.error("Could not commit apply result for {}", configPath, exception);
+        LOG.error("Could not save apply result for {}", configPath, exception);
     }
 
     /**

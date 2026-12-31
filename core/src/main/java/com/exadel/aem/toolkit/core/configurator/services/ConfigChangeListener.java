@@ -208,7 +208,6 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
         }
         lock.lock();
         try {
-            boolean anyConfigModified = false;
             for (Resource configResource : configRoot.getChildren()) {
                 String configPath = configResource.getPath();
                 ValueMap configResourceValues = configResource.getValueMap();
@@ -218,12 +217,13 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
                 if (dataResource == null) {
                     if (applyRequested) {
                         LOG.warn("Configuration {} has no data node", configPath);
-                        anyConfigModified |= ConfigApplyHelper.deleteResult(configResource);
+                        ConfigApplyHelper.deleteResultAndCommit(configResource);
                     } else {
                         LOG.debug("Skipping configuration {} because it has no data node", configPath);
                     }
                     continue;
                 }
+                Map<String, Object> initialState = ConfigDataUtil.getSnapshot(configResource);
                 UpdateOutcome outcome = updateConfiguration(dataResource);
                 boolean shouldWriteApplyResult = outcome != UpdateOutcome.NOT_REQUIRED
                     || applyHelper.isTimestampMissing(configPath)
@@ -231,16 +231,7 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
                 if (!shouldWriteApplyResult) {
                     continue;
                 }
-                anyConfigModified |= applyHelper.storeResult(configResource, outcome != UpdateOutcome.FAILED);
-            }
-            if (anyConfigModified) {
-                try {
-                    resolver.commit();
-                } catch (PersistenceException e) {
-                    LOG.error("Failed to commit configuration changes during activation", e);
-                    applyHelper.clear();
-                    resolver.revert();
-                }
+                applyHelper.storeResult(configResource, initialState, outcome != UpdateOutcome.FAILED);
             }
         } finally {
             lock.unlock();
