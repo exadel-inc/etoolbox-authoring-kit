@@ -225,25 +225,7 @@ class ConfigDataUtil {
         for (String key : map.keySet()) {
             Object dictValue = dictAsMap.get(key);
             Object mapValue = map.get(key);
-            if (mapValue == null) {
-                continue;
-            } else if (dictValue == null) {
-                return false;
-            }
-            if (isCollection(dictValue) && isCollection(mapValue)) {
-                if (!collectionsEqual(dictValue, mapValue)) {
-                    return false;
-                }
-            } else if (isCollection(dictValue) || isCollection(mapValue)) {
-                return false;
-            } else if (
-                ClassUtils.isPrimitiveOrWrapper(dictValue.getClass())
-                    && ClassUtils.isPrimitiveOrWrapper(mapValue.getClass())
-            ) {
-                if (!primitivesEqual(dictValue, mapValue)) {
-                    return false;
-                }
-            } else if (!Objects.equals(dictValue, mapValue)) {
+            if (mapValue != null && !valuesEqual(dictValue, mapValue)) {
                 return false;
             }
         }
