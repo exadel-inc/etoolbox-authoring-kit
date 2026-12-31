@@ -19,7 +19,9 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Calendar;
 import java.util.Collections;
+import java.util.Date;
 import java.util.Dictionary;
 import java.util.Enumeration;
 import java.util.HashMap;
@@ -154,6 +156,50 @@ public class ConfigChangeListenerTest {
         Resource data = context.resourceResolver().getResource(PATH_DATA);
         assertNotNull(data);
         assertEquals(ConfiguratorConstants.VALUE_EMPTY, data.getValueMap().get("test.empty", String.class));
+        assertTrue(getLastAppliedMillis() > 0);
+    }
+
+    @Test
+    public void shouldWriteStartupMetadata() throws IOException, NoSuchFieldException {
+        StubConfiguration config = new StubConfiguration(TEST_PID, "test.property", "stored.value");
+        StubConfigurationAdmin admin = new StubConfigurationAdmin();
+        admin.register(TEST_PID, config);
+
+        Map<String, Object> props = new HashMap<>();
+        props.put("test.property", "stored.value");
+        context.create().resource(PATH_DATA, props);
+        context.resourceResolver().commit();
+        ModifiableValueMap configValues = getConfigValueMap();
+        configValues.put(ConfiguratorConstants.PN_APPLY, true);
+        context.resourceResolver().commit();
+
+        registerInjectActivateListener(admin);
+
+        assertEquals(0, config.updateCount());
+        assertNull(getConfigValueMap().get(ConfiguratorConstants.PN_APPLY));
+        assertTrue(getLastAppliedMillis() > 0);
+    }
+
+    @Test
+    public void shouldKeepStartupMetadata() throws IOException, NoSuchFieldException {
+        StubConfiguration config = new StubConfiguration(TEST_PID, "test.property", "stored.value");
+        StubConfigurationAdmin admin = new StubConfigurationAdmin();
+        admin.register(TEST_PID, config);
+
+        Map<String, Object> props = new HashMap<>();
+        props.put("test.property", "stored.value");
+        context.create().resource(PATH_DATA, props);
+        context.resourceResolver().commit();
+        Calendar existing = Calendar.getInstance();
+        existing.setTimeInMillis(123456L);
+        ModifiableValueMap configValues = getConfigValueMap();
+        configValues.put(ConfiguratorConstants.PN_LAST_APPLIED, existing);
+        context.resourceResolver().commit();
+
+        registerInjectActivateListener(admin);
+
+        assertEquals(0, config.updateCount());
+        assertEquals(123456L, getLastAppliedMillis());
     }
 
     /* ------------
@@ -195,22 +241,32 @@ public class ConfigChangeListenerTest {
     }
 
     @Test
-    public void shouldIgnoreNonAccountableChanges() throws NoSuchFieldException, InterruptedException {
-        // Root removal and non-data ADDED are ignored in author mode; in publish mode, non-data ADDED is processed
-        ResourceChange rootChange = new JcrResourceChange(
+    public void shouldIgnoreNonAccountableChanges() throws IOException, NoSuchFieldException, InterruptedException {
+        StubConfiguration config = new StubConfiguration(TEST_PID, "test.property", "test.value");
+        StubConfigurationAdmin admin = new StubConfigurationAdmin();
+        admin.register(TEST_PID, config);
+
+        Map<String, Object> props = new HashMap<>();
+        props.put("test.property", "test.value");
+        context.create().resource(PATH_DATA, props);
+        context.resourceResolver().commit();
+        Calendar existing = Calendar.getInstance();
+        existing.setTimeInMillis(123456L);
+        ModifiableValueMap configValues = getConfigValueMap();
+        configValues.put(ConfiguratorConstants.PN_LAST_APPLIED, existing);
+        context.resourceResolver().commit();
+
+        ConfigChangeListener configChangeListener = registerInjectActivateListener(admin);
+
+        ResourceChange rootChange = newResourceChange(
             ResourceChange.ChangeType.REMOVED,
             ConfiguratorConstants.ROOT_PATH,
-            false,
-            null);
-        ResourceChange nonDataChange = new JcrResourceChange(
-            ResourceChange.ChangeType.ADDED,
+            false);
+        ResourceChange metadataChange = newResourceChange(
+            ResourceChange.ChangeType.CHANGED,
             PATH_CONFIG,
-            false,
-            null);
-        List<ResourceChange> changes = Arrays.asList(rootChange, nonDataChange);
-
-        StubConfigurationAdmin admin = new StubConfigurationAdmin();
-        ConfigChangeListener configChangeListener = registerInjectActivateListener(admin);
+            false);
+        List<ResourceChange> changes = Arrays.asList(rootChange, metadataChange);
 
         MockSlingSettingService settingsService = (MockSlingSettingService) context.getService(SlingSettingsService.class);
         assertNotNull(settingsService);
@@ -218,12 +274,12 @@ public class ConfigChangeListenerTest {
         settingsService.setRunModes(Collections.singleton("author"));
         configChangeListener.onChange(changes);
         Thread.sleep(500);
-        assertEquals(0, admin.callCount);
+        assertEquals(0, config.updateCount());
 
         settingsService.setRunModes(Collections.singleton("publish"));
         configChangeListener.onChange(changes);
         Thread.sleep(500);
-        assertEquals(1, admin.callCount);
+        assertEquals(0, config.updateCount());
     }
 
     @Test
@@ -287,6 +343,179 @@ public class ConfigChangeListenerTest {
         assertEquals("test.value", lastUpdate.get("test.property"));
     }
 
+    @Test
+    public void shouldApplyExternalChange() throws IOException, NoSuchFieldException, InterruptedException {
+        StubConfiguration config = new StubConfiguration(TEST_PID, "test.property", "deployed.value");
+        StubConfigurationAdmin admin = new StubConfigurationAdmin();
+        admin.register(TEST_PID, config);
+        ConfigChangeListener configChangeListener = registerInjectActivateListener(admin);
+
+        Map<String, Object> props = new HashMap<>();
+        props.put("test.property", "stored.value");
+        context.create().resource(PATH_DATA, props);
+        context.resourceResolver().commit();
+        Calendar existing = Calendar.getInstance();
+        existing.setTimeInMillis(5000L);
+        ModifiableValueMap configValues = getConfigValueMap();
+        configValues.put(ConfiguratorConstants.PN_LAST_APPLIED, existing);
+        context.resourceResolver().commit();
+
+        ResourceChange externalDataChange = newResourceChange(
+            ResourceChange.ChangeType.CHANGED,
+            PATH_DATA,
+            true);
+        configChangeListener.onChange(Collections.singletonList(externalDataChange));
+        Thread.sleep(500);
+
+        assertEquals(1, config.updateCount());
+        assertEquals("stored.value", config.lastUpdate().get("test.property"));
+        assertEquals(5000L, getLastAppliedMillis());
+
+        config.setProperty("test.property", "deployed.value");
+        configValues = getConfigValueMap();
+        configValues.put(ConfiguratorConstants.PN_APPLY, true);
+        context.resourceResolver().commit();
+        ResourceChange externalApplyChange = newResourceChange(
+            ResourceChange.ChangeType.CHANGED,
+            PATH_CONFIG,
+            true);
+        configChangeListener.onChange(Collections.singletonList(externalApplyChange));
+        Thread.sleep(500);
+
+        assertEquals(2, config.updateCount());
+        assertEquals("stored.value", config.lastUpdate().get("test.property"));
+        assertNull(getConfigValueMap().get(ConfiguratorConstants.PN_APPLY));
+        assertTrue(getLastAppliedMillis() > 5000L);
+    }
+
+    @Test
+    public void shouldIgnoreOwnWriteEvent() throws IOException, NoSuchFieldException, InterruptedException {
+        StubConfiguration config = new StubConfiguration(TEST_PID, "test.property", "deployed.value");
+        StubConfigurationAdmin admin = new StubConfigurationAdmin();
+        admin.register(TEST_PID, config);
+        ConfigChangeListener configChangeListener = registerInjectActivateListener(admin);
+
+        Map<String, Object> props = new HashMap<>();
+        props.put("test.property", "stored.value");
+        context.create().resource(PATH_DATA, props);
+        context.resourceResolver().commit();
+        ResourceChange dataChange = newResourceChange(
+            ResourceChange.ChangeType.CHANGED,
+            PATH_DATA,
+            false);
+        configChangeListener.onChange(Collections.singletonList(dataChange));
+        Thread.sleep(500);
+        long appliedAt = getLastAppliedMillis();
+
+        ResourceChange ownWrite = newResourceChange(
+            ResourceChange.ChangeType.CHANGED,
+            PATH_CONFIG,
+            false);
+        configChangeListener.onChange(Collections.singletonList(ownWrite));
+        Thread.sleep(500);
+
+        assertEquals(1, config.updateCount());
+        assertEquals(appliedAt, getLastAppliedMillis());
+    }
+
+    @Test
+    public void shouldApplyWhenLastAppliedChanges() throws IOException, NoSuchFieldException, InterruptedException {
+        StubConfiguration config = new StubConfiguration(TEST_PID, "test.property", "deployed.value");
+        StubConfigurationAdmin admin = new StubConfigurationAdmin();
+        admin.register(TEST_PID, config);
+        ConfigChangeListener configChangeListener = registerInjectActivateListener(admin);
+
+        Map<String, Object> props = new HashMap<>();
+        props.put("test.property", "stored.value");
+        context.create().resource(PATH_DATA, props);
+        context.resourceResolver().commit();
+        ResourceChange nodeChange = newResourceChange(
+            ResourceChange.ChangeType.CHANGED,
+            PATH_CONFIG,
+            false);
+        configChangeListener.onChange(Collections.singletonList(nodeChange));
+        Thread.sleep(500);
+
+        assertEquals(1, config.updateCount());
+        assertEquals("stored.value", config.lastUpdate().get("test.property"));
+        assertTrue(getLastAppliedMillis() > 0);
+
+        config.setProperty("test.property", "deployed.value");
+        Calendar foreign = Calendar.getInstance();
+        foreign.setTimeInMillis(1000L);
+        ModifiableValueMap configValues = getConfigValueMap();
+        configValues.put(ConfiguratorConstants.PN_LAST_APPLIED, foreign);
+        context.resourceResolver().commit();
+        configChangeListener.onChange(Collections.singletonList(nodeChange));
+        Thread.sleep(500);
+
+        assertEquals(2, config.updateCount());
+        assertEquals("stored.value", config.lastUpdate().get("test.property"));
+        assertTrue(getLastAppliedMillis() > 1000L);
+
+        configChangeListener.onChange(Collections.singletonList(nodeChange));
+        Thread.sleep(500);
+        assertEquals(2, config.updateCount());
+    }
+
+    @Test
+    public void shouldDeleteApplyWithoutData() throws IOException, NoSuchFieldException, InterruptedException {
+        StubConfigurationAdmin admin = new StubConfigurationAdmin();
+        ConfigChangeListener configChangeListener = registerInjectActivateListener(admin);
+        Map<String, Object> props = new HashMap<>();
+        props.put(ConfiguratorConstants.PN_APPLY, true);
+        props.put(ConfiguratorConstants.PN_APPLY_ALIAS, "true");
+        context.create().resource(PATH_CONFIG, props);
+        context.resourceResolver().commit();
+        ResourceChange nodeChange = newResourceChange(
+            ResourceChange.ChangeType.CHANGED,
+            PATH_CONFIG,
+            false);
+        configChangeListener.onChange(Collections.singletonList(nodeChange));
+        Thread.sleep(500);
+
+        assertEquals(0, admin.callCount);
+        assertNull(getConfigValueMap().get(ConfiguratorConstants.PN_APPLY));
+        assertNull(getConfigValueMap().get(ConfiguratorConstants.PN_APPLY_ALIAS));
+        assertNull(context.resourceResolver().getResource(PATH_DATA));
+    }
+
+    @Test
+    public void shouldSkipResultAfterConcurrentChange() throws IOException, NoSuchFieldException, InterruptedException {
+        StubConfiguration config = new StubConfiguration(TEST_PID, "test.property", "deployed.value");
+        StubConfigurationAdmin admin = new StubConfigurationAdmin() {
+            @Override
+            public Configuration getConfiguration(String pid, String location) throws IOException {
+                Calendar concurrent = Calendar.getInstance();
+                concurrent.setTimeInMillis(7000L);
+                ModifiableValueMap configValues = getConfigValueMap();
+                configValues.put(ConfiguratorConstants.PN_LAST_APPLIED, concurrent);
+                context.resourceResolver().commit();
+                return super.getConfiguration(pid, location);
+            }
+        };
+        admin.register(TEST_PID, config);
+        ConfigChangeListener configChangeListener = registerInjectActivateListener(admin);
+
+        Map<String, Object> props = new HashMap<>();
+        props.put("test.property", "stored.value");
+        context.create().resource(PATH_DATA, props);
+        context.resourceResolver().commit();
+        ModifiableValueMap configValues = getConfigValueMap();
+        configValues.put(ConfiguratorConstants.PN_APPLY, true);
+        context.resourceResolver().commit();
+        ResourceChange nodeChange = newResourceChange(
+            ResourceChange.ChangeType.CHANGED,
+            PATH_CONFIG,
+            false);
+        configChangeListener.onChange(Collections.singletonList(nodeChange));
+        Thread.sleep(500);
+
+        assertEquals(1, config.updateCount());
+        assertNotNull(getConfigValueMap().get(ConfiguratorConstants.PN_APPLY));
+        assertEquals(7000L, getLastAppliedMillis());
+    }
+
     /* ---------------------
        Configuration update
        --------------------- */
@@ -307,12 +536,66 @@ public class ConfigChangeListenerTest {
         context.create().resource(PATH_DATA, props);
         context.resourceResolver().commit();
 
-        ResourceChange change = new JcrResourceChange(ResourceChange.ChangeType.CHANGED, PATH_DATA, false, null);
+        ResourceChange change = newResourceChange(
+            ResourceChange.ChangeType.CHANGED,
+            PATH_DATA,
+            false);
         configChangeListener.onChange(Collections.singletonList(change));
 
         Thread.sleep(500);
         assertEquals(0, config.updateCount());
+        assertTrue(getLastAppliedMillis() > 0);
         assertEquals(1, admin.callCount);
+    }
+
+    @Test
+    public void shouldApplyOnApplyRequests() throws IOException, NoSuchFieldException, InterruptedException {
+        StubConfiguration config = new StubConfiguration(TEST_PID, "test.property", "deployed.value");
+        StubConfigurationAdmin admin = new StubConfigurationAdmin();
+        admin.register(TEST_PID, config);
+        ConfigChangeListener configChangeListener = registerInjectActivateListener(admin);
+
+        Map<String, Object> props = new HashMap<>();
+        props.put("test.property", "stored.value");
+        context.create().resource(PATH_DATA, props);
+        context.resourceResolver().commit();
+        ModifiableValueMap configValues = getConfigValueMap();
+        configValues.put(ConfiguratorConstants.PN_APPLY, true);
+        configValues.put(ConfiguratorConstants.PN_APPLY_ALIAS, "false");
+        context.resourceResolver().commit();
+        ResourceChange nodeChange = newResourceChange(
+            ResourceChange.ChangeType.CHANGED,
+            PATH_CONFIG,
+            false);
+        configChangeListener.onChange(Collections.singletonList(nodeChange));
+        Thread.sleep(500);
+
+        assertEquals(1, config.updateCount());
+        assertEquals("stored.value", config.lastUpdate().get("test.property"));
+        assertNull(getConfigValueMap().get(ConfiguratorConstants.PN_APPLY));
+        assertNull(getConfigValueMap().get(ConfiguratorConstants.PN_APPLY_ALIAS));
+        long firstAppliedAt = getLastAppliedMillis();
+
+        config.setProperty("test.property", "deployed.value");
+        configValues = getConfigValueMap();
+        configValues.put(ConfiguratorConstants.PN_APPLY_ALIAS, "tRuE");
+        context.resourceResolver().commit();
+        configChangeListener.onChange(Collections.singletonList(nodeChange));
+        Thread.sleep(500);
+
+        assertEquals(2, config.updateCount());
+        assertEquals("stored.value", config.lastUpdate().get("test.property"));
+        assertNull(getConfigValueMap().get(ConfiguratorConstants.PN_APPLY_ALIAS));
+        assertTrue(getLastAppliedMillis() > firstAppliedAt);
+
+        configValues = getConfigValueMap();
+        configValues.put(ConfiguratorConstants.PN_APPLY, "yes");
+        context.resourceResolver().commit();
+        configChangeListener.onChange(Collections.singletonList(nodeChange));
+        Thread.sleep(500);
+
+        assertEquals(2, config.updateCount());
+        assertEquals("yes", getConfigValueMap().get(ConfiguratorConstants.PN_APPLY, String.class));
     }
 
     @Test
@@ -565,6 +848,28 @@ public class ConfigChangeListenerTest {
     }
 
     @Test
+    public void shouldResetWhenConfigurationRemoved() throws NoSuchFieldException, InterruptedException {
+        StubConfiguration config = new StubConfiguration(TEST_PID,
+            "property.one", "modified.value",
+            "property.one" + ConfiguratorConstants.SUFFIX_BACKUP, "original.value");
+        StubConfigurationAdmin admin = new StubConfigurationAdmin();
+        admin.register(TEST_PID, config);
+
+        ResourceChange change = newResourceChange(
+            ResourceChange.ChangeType.REMOVED,
+            PATH_CONFIG,
+            false);
+        ConfigChangeListener configChangeListener = registerInjectActivateListener(admin);
+        configChangeListener.onChange(Collections.singletonList(change));
+
+        Thread.sleep(500);
+        Dictionary<String, ?> result = config.lastUpdate();
+        assertNotNull(result);
+        assertEquals("original.value", result.get("property.one"));
+        assertNull(result.get("property.one" + ConfiguratorConstants.SUFFIX_BACKUP));
+    }
+
+    @Test
     public void shouldNotResetWithoutBackup() throws NoSuchFieldException, InterruptedException {
         StubConfiguration config = new StubConfiguration(TEST_PID, "property", "value");
         StubConfigurationAdmin admin = new StubConfigurationAdmin();
@@ -633,11 +938,77 @@ public class ConfigChangeListenerTest {
 
         Thread.sleep(500);
         assertTrue(admin.callCount >= 1);
+        assertNull(getConfigValueMap().get(ConfiguratorConstants.PN_LAST_APPLIED));
+    }
+
+    @Test
+    public void shouldRetryAfterApplyFailure() throws IOException, NoSuchFieldException, InterruptedException {
+        StubConfigurationAdmin failingAdmin = new StubConfigurationAdmin(true);
+        ConfigChangeListener configChangeListener = registerInjectActivateListener(failingAdmin);
+        Map<String, Object> props = new HashMap<>();
+        props.put("test.property", "stored.value");
+        context.create().resource(PATH_DATA, props);
+        context.resourceResolver().commit();
+        ModifiableValueMap configValues = getConfigValueMap();
+        configValues.put(ConfiguratorConstants.PN_APPLY, true);
+        context.resourceResolver().commit();
+        ResourceChange nodeChange = newResourceChange(
+            ResourceChange.ChangeType.CHANGED,
+            PATH_CONFIG,
+            false);
+        configChangeListener.onChange(Collections.singletonList(nodeChange));
+        Thread.sleep(500);
+        assertTrue(failingAdmin.callCount >= 1);
+        assertNull(getConfigValueMap().get(ConfiguratorConstants.PN_APPLY));
+        assertNull(getConfigValueMap().get(ConfiguratorConstants.PN_LAST_APPLIED));
+
+        StubConfiguration config = new StubConfiguration(TEST_PID, "test.property", "deployed.value");
+        StubConfigurationAdmin workingAdmin = new StubConfigurationAdmin();
+        workingAdmin.register(TEST_PID, config);
+        PrivateAccessor.setField(configChangeListener, FIELD_CONFIG_ADMIN, workingAdmin);
+        configValues = getConfigValueMap();
+        configValues.put(ConfiguratorConstants.PN_APPLY, true);
+        context.resourceResolver().commit();
+        configChangeListener.onChange(Collections.singletonList(nodeChange));
+        Thread.sleep(500);
+
+        assertEquals(1, config.updateCount());
+        assertEquals("stored.value", config.lastUpdate().get("test.property"));
+        assertNull(getConfigValueMap().get(ConfiguratorConstants.PN_APPLY));
+        assertTrue(getLastAppliedMillis() > 0);
     }
 
     /* ---------------
        Utility methods
        --------------- */
+
+    private ModifiableValueMap getConfigValueMap() {
+        Resource configResource = context.resourceResolver().getResource(PATH_CONFIG);
+        assertNotNull(configResource);
+        ModifiableValueMap valueMap = configResource.adaptTo(ModifiableValueMap.class);
+        assertNotNull(valueMap);
+        return valueMap;
+    }
+
+    private long getLastAppliedMillis() {
+        Object value = getConfigValueMap().get(ConfiguratorConstants.PN_LAST_APPLIED);
+        assertNotNull(value);
+        if (value instanceof Calendar) {
+            return ((Calendar) value).getTimeInMillis();
+        }
+        if (value instanceof Date) {
+            return ((Date) value).getTime();
+        }
+        throw new AssertionError("Unexpected last-applied value type: " + value.getClass().getName());
+    }
+
+    private static ResourceChange newResourceChange(
+        ResourceChange.ChangeType type,
+        String path,
+        boolean external) {
+
+        return new JcrResourceChange(type, path, external, null);
+    }
 
     private ConfigChangeListener registerInjectActivateListener() throws NoSuchFieldException {
         return registerInjectActivateListener(context.getService(ConfigurationAdmin.class), newConfig(true));
@@ -723,6 +1094,10 @@ public class ConfigChangeListenerTest {
             }
             updates.add(copy);
             props = copy;
+        }
+
+        void setProperty(String key, Object value) {
+            props.put(key, value);
         }
 
         @Override public void update() { /* no-op */ }

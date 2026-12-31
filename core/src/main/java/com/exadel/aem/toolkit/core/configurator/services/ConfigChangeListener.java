@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Dictionary;
 import java.util.Enumeration;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Hashtable;
 import java.util.List;
@@ -28,6 +29,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import javax.jcr.Session;
 
 import org.apache.commons.lang3.ArrayUtils;
@@ -105,6 +107,14 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
 
     private volatile long resolveRetryDelay;
 
+    /* ------------------
+       Config bookkeeping
+       ------------------ */
+
+    private final ConfigApplyHelper applyHelper = new ConfigApplyHelper();
+
+    private final ReentrantLock lock = new ReentrantLock();
+
     /* ----------------
        Async processing
        ---------------- */
@@ -126,6 +136,7 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
      */
     @Activate
     void activate(BundleContext context, ConfigChangeListenerConfiguration config) {
+        applyHelper.clear();
         LOG.info("Configuration change listener is {}", config.enabled() ? "enabled" : "disabled");
         resolveRetryCount = Math.max(0, config.resolveRetryCount());
         resolveRetryDelay = Math.max(0L, config.resolveRetryDelay());
@@ -185,22 +196,54 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
 
     /**
      * Called from {@link ConfigChangeListener#activate(BundleContext, ConfigChangeListenerConfiguration)} to read
-     * existing configurations from the repository and update OSGi configurations accordingly
+     * existing configurations from the repository, apply stored values, and record activation metadata
      * @param resolver Resource resolver to use
      */
     private void activateWithUpdating(ResourceResolver resolver) {
+        resolver.refresh();
         Resource configRoot = resolver.getResource(ConfiguratorConstants.ROOT_PATH);
         if (configRoot == null) {
             LOG.error("Configuration root not found");
             return;
         }
-        for (Resource resource : configRoot.getChildren()) {
-            Resource dataNode = resource.getChild(ConfiguratorConstants.NN_DATA);
-            if (dataNode == null) {
-                LOG.debug("Configuration {} has no data node", resource.getPath());
-                continue;
+        lock.lock();
+        try {
+            boolean anyConfigModified = false;
+            for (Resource configResource : configRoot.getChildren()) {
+                String configPath = configResource.getPath();
+                ValueMap configResourceValues = configResource.getValueMap();
+                boolean applyRequested = applyHelper.isApplyRequested(configResourceValues);
+                applyHelper.remember(configPath, configResourceValues);
+                Resource dataResource = configResource.getChild(ConfiguratorConstants.NN_DATA);
+                if (dataResource == null) {
+                    if (applyRequested) {
+                        LOG.warn("Configuration {} has no data node", configPath);
+                        anyConfigModified |= ConfigApplyHelper.deleteResult(configResource);
+                    } else {
+                        LOG.debug("Skipping configuration {} because it has no data node", configPath);
+                    }
+                    continue;
+                }
+                UpdateOutcome outcome = updateConfiguration(dataResource);
+                boolean shouldWriteApplyResult = outcome != UpdateOutcome.NOT_REQUIRED
+                    || applyHelper.isTimestampMissing(configPath)
+                    || applyRequested;
+                if (!shouldWriteApplyResult) {
+                    continue;
+                }
+                anyConfigModified |= applyHelper.storeResult(configResource, outcome != UpdateOutcome.FAILED);
             }
-            updateConfiguration(dataNode);
+            if (anyConfigModified) {
+                try {
+                    resolver.commit();
+                } catch (PersistenceException e) {
+                    LOG.error("Failed to commit configuration changes during activation", e);
+                    applyHelper.clear();
+                    resolver.refresh();
+                }
+            }
+        } finally {
+            lock.unlock();
         }
     }
 
@@ -252,32 +295,39 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
      */
     @Override
     public void onChange(List<ResourceChange> list) {
+        // Key: configuration node path; value: whether the change was made on this instance
+        Map<String, Boolean> configsToUpdate = new HashMap<>();
+        // Paths of configuration nodes whose data changed; a subset of configsToUpdate keyset
+        Set<String> configsWithDataChange = new HashSet<>();
+        // Paths of removed configuration nodes
         Set<String> configsToReset = new HashSet<>();
-        Set<String> configsToUpdate = new HashSet<>();
         LOG.debug("Received {} resource change(s)", list.size());
         for (ResourceChange change : list) {
-            boolean isRelevant = false;
-            boolean isDataNode = StringUtils.endsWith(change.getPath(), ConfiguratorConstants.SUFFIX_SLASH_DATA);
-            boolean isPublish = !isAuthorInstance();
-            // In an author instance, we ignore a change outside a data subnode, because this could be a replication
-            // timestamp, etc. However, in a publisher, there is no authoring, so any change must be treated
-            // (e.g. when a partial publications is swapped for a complete publication, it comes down to removing the
-            // {@code eak.lastPublicationProperties} property)
-            if (
-                (change.getType() == ResourceChange.ChangeType.ADDED
-                    || change.getType() == ResourceChange.ChangeType.CHANGED)
-                    && (isDataNode || isPublish)
-            ) {
-                configsToUpdate.add(StringUtils.appendIfMissing(change.getPath(), ConfiguratorConstants.SUFFIX_SLASH_DATA));
-                isRelevant = true;
-
-            } else if (change.getType() == ResourceChange.ChangeType.REMOVED
-                && !ConfiguratorConstants.ROOT_PATH.equals(change.getPath())) {
-
-                configsToReset.add(change.getPath());
-                isRelevant = true;
+            String path = change.getPath();
+            boolean isDataPath = StringUtils.endsWith(path, ConfiguratorConstants.SUFFIX_SLASH_DATA);
+            String configPath = isDataPath
+                ? StringUtils.removeEnd(path, ConfiguratorConstants.SUFFIX_SLASH_DATA)
+                : path;
+            if (!isDirectConfigChild(configPath)) {
+                LOG.debug("{} at {} (ignored)", change.getType(), path);
+                continue;
             }
-            LOG.debug("{} at {}{}", change.getType(), change.getPath(), isRelevant ? " (processable)" : " (ignored)");
+            ResourceChange.ChangeType type = change.getType();
+            if (type == ResourceChange.ChangeType.ADDED || type == ResourceChange.ChangeType.CHANGED) {
+                // Register the configuration node for updating, and whether the change was "local" (not external)
+                // The "local" flag on a change wins, so if multiple changes are received for the same configuration node,
+                // and at least one of them is local, the configuration will be updated
+                configsToUpdate.merge(
+                    configPath,
+                    !change.isExternal(),
+                    (first, second) -> first || second);
+                if (isDataPath) {
+                    configsWithDataChange.add(configPath);
+                }
+            } else if (type == ResourceChange.ChangeType.REMOVED) {
+                configsToReset.add(path);
+            }
+            LOG.debug("{} at {} (processable)", type, path);
         }
         if (configsToReset.isEmpty() && configsToUpdate.isEmpty()) {
             return;
@@ -288,33 +338,115 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
             return;
         }
         try {
-            scheduler.submit(() -> {
-                try (ResourceResolver resolver = ResolverUtil.newResolver(resourceResolverFactory)) {
-                    resolver.refresh();
-                    for (String path : configsToUpdate) {
-                        Resource resource = resolveWithRetry(resolver, path);
-                        if (resource == null) {
-                            LOG.warn(
-                                "Resource at {} could not be resolved after {} attempt(s) following a change event",
-                                path,
-                                resolveRetryCount);
-                            configsToReset.add(path);
-                        } else {
-                            updateConfiguration(resource);
-                        }
-                    }
-                    for (String path : configsToReset) {
-                        resetConfiguration(extractPid(path));
-                    }
-                    if (resolver.hasChanges()) {
-                        resolver.commit();
-                    }
-                } catch (LoginException | PersistenceException e) {
-                    LOG.error("Failed to process configuration changes", e);
-                }
-            });
+            scheduler.submit(() -> processChanges(configsToUpdate, configsWithDataChange, configsToReset));
         } catch (RejectedExecutionException e) {
             LOG.debug("Ignoring configuration change event: scheduler has been shut down");
+        }
+    }
+
+    /**
+     * Processes grouped configuration changes asynchronously
+     * @param configsToUpdate    Map of configuration node paths to whether the change was made on this instance
+     * @param dataChangedConfigs Paths whose {@code data} node changed
+     * @param configsToReset     Paths of removed configuration resources
+     */
+    private void processChanges(
+        Map<String, Boolean> configsToUpdate,
+        Set<String> dataChangedConfigs,
+        Set<String> configsToReset) {
+
+        try (ResourceResolver resolver = ResolverUtil.newResolver(resourceResolverFactory)) {
+            for (Map.Entry<String, Boolean> entry : configsToUpdate.entrySet()) {
+                String configPath = entry.getKey();
+                boolean isLocal = Boolean.TRUE.equals(entry.getValue());
+                boolean isDataChanged = dataChangedConfigs.contains(configPath);
+                // Resolve before taking the lock so retry delays do not block other configuration work
+                Resource resource = resolveWithRetry(resolver, configPath);
+                if (resource == null) {
+                    // A missing resource falls back to reset only for a data change; ignored metadata is logged
+                    if (isDataChanged) {
+                        LOG.warn(
+                            "Resource at {} could not be resolved after {} attempt(s) following a change event",
+                            configPath,
+                            resolveRetryCount);
+                        resetConfiguration(resolver, configPath);
+                    } else {
+                        LOG.debug("Configuration resource at {} is missing; metadata change is ignored", configPath);
+                    }
+                    continue;
+                }
+                // The node state is refreshed and revalidated under the lock inside applyConfigurationChange
+                processChange(resolver, configPath, isDataChanged, isLocal);
+            }
+            // Removed resources are processed after all update events
+            for (String path : configsToReset) {
+                resetConfiguration(resolver, path);
+            }
+        } catch (LoginException e) {
+            LOG.error("Failed to process configuration changes", e);
+        }
+    }
+
+    /**
+     * Processes a single configuration change, applying values and writing metadata if appropriate
+     * @param resolver    A non-null resolver to use
+     * @param configPath  Absolute path of the configuration node
+     * @param dataChanged Whether the {@code data} node changed
+     * @param localChange Whether the change was made on this instance
+     */
+    private void processChange(
+        ResourceResolver resolver,
+        String configPath,
+        boolean dataChanged,
+        boolean localChange) {
+
+        lock.lock();
+        try {
+            // Acquire the lock first, then refresh so the node is read from the latest committed state
+            resolver.refresh();
+            // Resolve again because the resource from processChanges may be stale after waiting for the lock
+            Resource configResource = resolver.getResource(configPath);
+            if (configResource == null) {
+                // A missing node falls back to reset for a data change and is ignored for a metadata change
+                if (dataChanged) {
+                    resetConfiguration(resolver, configPath);
+                } else {
+                    LOG.debug("Configuration resource at {} is missing", configPath);
+                }
+                return;
+            }
+            ValueMap configResourceValues = configResource.getValueMap();
+            boolean applyRequested = applyHelper.isApplyRequested(configResourceValues);
+            boolean appliedTimestampChanged = applyHelper.isTimestampChanged(configPath, configResourceValues);
+            // Apply when data changed, apply was requested, or eak.lastApplied is foreign to this instance
+            if (!dataChanged && !applyRequested && !appliedTimestampChanged) {
+                LOG.debug("Ignoring metadata change of configuration {}", configPath);
+                return;
+            }
+            // Remember the current value so this instance's own metadata write is ignored later
+            applyHelper.remember(configPath, configResourceValues);
+            boolean canWrite = localChange || applyRequested;
+            Resource dataResource = configResource.getChild(ConfiguratorConstants.NN_DATA);
+            if (dataResource == null) {
+                LOG.warn("Cannot apply configuration {}: Data node is missing", configPath);
+                // Without data, only a pending apply request is removed; the configuration is not reset
+                if (canWrite) {
+                    ConfigApplyHelper.deleteResultAndCommit(configResource);
+                }
+                return;
+            }
+            // Capture the node state before updating so a concurrent change prevents a stale result write
+            Map<String, Object> initialState = ConfigDataUtil.getSnapshot(configResource);
+            // Compare stored and effective values and update ConfigurationAdmin only when they differ
+            UpdateOutcome outcome = updateConfiguration(dataResource);
+            // An external change applies values but must not write metadata back to /conf
+            if (!canWrite) {
+                return;
+            }
+            // Write the apply result and remember the new eak.lastApplied value before committing
+            applyHelper.storeResult(configResource, initialState, outcome != UpdateOutcome.FAILED);
+        } finally {
+            lock.unlock();
         }
     }
 
@@ -358,31 +490,59 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
         if (shouldErase) {
             backup = new Hashtable<>(Collections.emptyMap());
         }
+        Exception failure = null;
+        lock.lock();
         try {
             configuration.update(backup);
         } catch (Exception e) {
-            LOG.error("Could not reset configuration {}", pid, e);
+            failure = e;
+        } finally {
+            lock.unlock();
+        }
+        if (failure != null) {
+            LOG.error("Could not reset configuration {}", pid, failure);
+        }
+    }
+
+    /**
+     * Resets the configuration corresponding to the specified removed resource path
+     * @param resolver A non-null resolver to use
+     * @param path     Absolute path of the removed resource
+     */
+    private void resetConfiguration(ResourceResolver resolver, String path) {
+        resolver.refresh();
+        String pid = extractPid(path);
+        resetConfiguration(pid);
+        String configPath = ConfiguratorConstants.ROOT_PATH + CoreConstants.SEPARATOR_SLASH + pid;
+        if (resolver.getResource(configPath) == null) {
+            lock.lock();
+            try {
+                applyHelper.clear(configPath);
+            } finally {
+                lock.unlock();
+            }
         }
     }
 
     /**
      * Updates the configuration corresponding to the specified resource
      * @param resource The resource representing the configuration
+     * @return The outcome of the update
      */
-    private void updateConfiguration(Resource resource) {
+    private UpdateOutcome updateConfiguration(Resource resource) {
         String pid = extractPid(resource);
         Map<String, Object> dataValues = ConfigDataUtil.normalize(resource.getValueMap());
         LOG.info("Updating configuration {} to match user settings", pid);
         Configuration configuration = readConfiguration(pid);
         if (configuration == null) {
-            return;
+            return UpdateOutcome.FAILED;
         }
         String[] selectedProperties = isAuthorInstance() ? null : extractSelectedProperties(resource);
         if (ConfigDataUtil.containsAll(
             configuration.getProperties(),
             ValueMapUtil.filter(dataValues, selectedProperties))) {
             LOG.debug("Configuration {} is up to date with user settings", pid);
-            return;
+            return UpdateOutcome.NOT_REQUIRED;
         }
         Dictionary<String, ?> embeddedBackup = ConfigDataUtil.getBackup(configuration);
         if (embeddedBackup.isEmpty()) {
@@ -399,8 +559,10 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
         }
         try {
             updateConfiguration(configuration, resource, dataValues, embeddedBackup);
+            return UpdateOutcome.UPDATED;
         } catch (Exception e) {
             LOG.error("Could not update configuration {}", configuration.getPid(), e);
+            return UpdateOutcome.FAILED;
         }
     }
 
@@ -540,4 +702,34 @@ public class ConfigChangeListener implements ResourceChangeListener, ExternalRes
             : resource.getValueMap();
         return valueMap.get(ConfiguratorConstants.PN_REPLICATION_PROPS, String[].class);
     }
+
+    /**
+     * Checks whether the specified path belongs to a direct child of the configuration root
+     * @param path Absolute resource path
+     * @return True or false
+     */
+    private static boolean isDirectConfigChild(String path) {
+        return StringUtils.equals(
+            ConfiguratorConstants.ROOT_PATH,
+            StringUtils.substringBeforeLast(path, CoreConstants.SEPARATOR_SLASH));
+    }
+
+    /**
+     * Represents the result of updating an OSGi configuration from stored configuration values
+     */
+    private enum UpdateOutcome {
+        /**
+         * Effective values already match the stored values, so no OSGi update was performed
+         */
+        NOT_REQUIRED,
+        /**
+         * Effective OSGi configuration was updated
+         */
+        UPDATED,
+        /**
+         * Configuration could not be read or updated
+         */
+        FAILED
+    }
+
 }
