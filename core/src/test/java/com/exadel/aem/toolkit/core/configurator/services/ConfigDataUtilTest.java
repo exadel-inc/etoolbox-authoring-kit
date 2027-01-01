@@ -195,6 +195,31 @@ public class ConfigDataUtilTest {
     }
 
     @Test
+    public void shouldCompareAllPrimitiveProperties() {
+        Dictionary<String, Object> dictionary = new Hashtable<>();
+        dictionary.put("boolean", true);
+        dictionary.put("string", "stored value");
+
+        Map<String, Object> map = new HashMap<>();
+        map.put("boolean", true);
+        map.put("string", "different value");
+
+        // The keys place "boolean" before "string" in HashMap iteration order
+        assertFalse(ConfigDataUtil.containsAll(dictionary, map));
+
+        dictionary = new Hashtable<>();
+        dictionary.put("enabled", true);
+        dictionary.put("string", "stored value");
+
+        map = new HashMap<>();
+        map.put("enabled", true);
+        map.put("string", "different value");
+
+        // The keys place "string" before "enabled" in HashMap iteration order
+        assertFalse(ConfigDataUtil.containsAll(dictionary, map));
+    }
+
+    @Test
     public void shouldHandleNullValuesInContainsAll() {
         assertTrue(ConfigDataUtil.containsAll(null, null));
         assertTrue(ConfigDataUtil.containsAll(new Hashtable<>(), null));

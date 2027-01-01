@@ -96,6 +96,11 @@ class FieldUtil {
 
         fieldCollection.add(newHidden(
             request,
+            CoreConstants.RELATIVE_PATH_PREFIX + ConfiguratorConstants.PN_APPLY,
+            Boolean.TRUE.toString()));
+
+        fieldCollection.add(newHidden(
+            request,
             CoreConstants.RELATIVE_PATH_PREFIX + JcrResourceConstants.SLING_RESOURCE_TYPE_PROPERTY,
             ConfiguratorConstants.RESOURCE_TYPE_CONFIG));
 
